@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import InputText from 'primevue/inputtext'
+import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
@@ -48,6 +49,10 @@ function emptyForm(): UpdateSiteEmailTemplatePayload {
     intro_text: '',
     offer_text: '',
     spam_notice: '',
+    button_text: '',
+    button_url: '',
+    button_color: '',
+    button_font_size: null,
     footer_note: '',
     unsubscribe_label: '',
     copyright_text: '',
@@ -57,6 +62,23 @@ function emptyForm(): UpdateSiteEmailTemplatePayload {
 }
 
 const form = reactive<UpdateSiteEmailTemplatePayload>(emptyForm())
+
+/*
+ * The native <input type="color"> has no empty state — it shows #000000 when
+ * given one, which would tell an operator the button is black when in fact no
+ * colour is set and it will fall back to the accent. So the swatch is fed the
+ * accent while the field is empty, and only writes to the form when actually
+ * used.
+ */
+const buttonColorValue = computed<string>(() => form.button_color || form.accent_color || '#4f1d96')
+
+/** Clears every button field at once — half a button renders nothing anyway. */
+function clearButton(): void {
+  form.button_text = ''
+  form.button_url = ''
+  form.button_color = ''
+  form.button_font_size = null
+}
 
 const placeholders = '{{site_name}}, {{site_url}}, {{email}}, {{year}}, {{unsubscribe_url}}'
 
@@ -93,6 +115,10 @@ function toPayload(t: SiteEmailTemplate): UpdateSiteEmailTemplatePayload {
     intro_text: t.intro_text ?? '',
     offer_text: t.offer_text ?? '',
     spam_notice: t.spam_notice ?? '',
+    button_text: t.button_text ?? '',
+    button_url: t.button_url ?? '',
+    button_color: t.button_color ?? '',
+    button_font_size: t.button_font_size,
     footer_note: t.footer_note ?? '',
     unsubscribe_label: t.unsubscribe_label,
     copyright_text: t.copyright_text ?? '',
@@ -285,6 +311,73 @@ function err(field: string): string | undefined {
               <RemovableLabel label="Spam notice" :value="form.spam_notice" @clear="form.spam_notice = ''" />
               <Textarea v-model="form.spam_notice" rows="2" auto-resize fluid />
               <p v-if="err('spam_notice')" class="mt-1 text-xs text-red-600">{{ err('spam_notice') }}</p>
+            </div>
+
+            <!-- THE CALL-TO-ACTION BUTTON, after the body copy because that is
+                 where it renders. Entirely optional: leave the label or the
+                 link empty and no button is sent at all. -->
+            <div class="rounded-lg border border-gray-200 bg-gray-50/60 p-3">
+              <div class="mb-2 flex items-center justify-between">
+                <h4 class="text-xs font-semibold tracking-wide text-gray-700 uppercase">Button</h4>
+                <Button
+                  v-if="form.button_text || form.button_url"
+                  label="Remove"
+                  icon="pi pi-times"
+                  text
+                  size="small"
+                  @click="clearButton"
+                />
+              </div>
+              <!-- Says the rule rather than letting an operator discover it by
+                   sending themselves a test with half a button in it. -->
+              <p class="mb-3 text-xs text-gray-500">
+                Appears under the body text. Both the label and the link are required — fill only one and no
+                button is shown.
+              </p>
+
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label class="mb-1 block text-xs font-medium text-gray-600">Button text</label>
+                  <InputText v-model="form.button_text" placeholder="Claim your bonus" maxlength="60" fluid />
+                  <p v-if="err('button_text')" class="mt-1 text-xs text-red-600">{{ err('button_text') }}</p>
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs font-medium text-gray-600">Link</label>
+                  <InputText v-model="form.button_url" placeholder="https://example.com/offer" fluid />
+                  <p v-if="err('button_url')" class="mt-1 text-xs text-red-600">{{ err('button_url') }}</p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <label class="text-xs font-medium text-gray-600">Color</label>
+                  <input
+                    type="color"
+                    :value="buttonColorValue"
+                    class="h-9 w-14 cursor-pointer rounded border border-gray-300 bg-white p-0.5"
+                    @input="form.button_color = ($event.target as HTMLInputElement).value"
+                  />
+                  <InputText v-model="form.button_color" :placeholder="form.accent_color" class="w-28" />
+                </div>
+                <div class="flex items-center gap-3">
+                  <label class="text-xs font-medium text-gray-600">Font size</label>
+                  <InputNumber
+                    v-model="form.button_font_size"
+                    :min="12"
+                    :max="32"
+                    show-buttons
+                    suffix=" px"
+                    input-class="w-20"
+                  />
+                </div>
+              </div>
+              <p v-if="err('button_color')" class="mt-1 text-xs text-red-600">{{ err('button_color') }}</p>
+              <p v-if="err('button_font_size')" class="mt-1 text-xs text-red-600">{{ err('button_font_size') }}</p>
+
+              <!-- Left blank, each falls back: the colour to the template's
+                   accent, the size to 16px. Saying so here stops an operator
+                   filling them in just to be safe. -->
+              <p class="mt-2 text-xs text-gray-500">
+                Leave the colour empty to use the accent colour, and the size empty for 16px. The label colour is
+                chosen automatically — black or white, whichever stays readable on your button.
+              </p>
             </div>
           </div>
         </section>
