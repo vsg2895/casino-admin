@@ -38,6 +38,25 @@ function typeLabel(row: SpecialOfferVisitIp): string {
   return IP_TYPE_LABELS[row.type] ?? row.type
 }
 
+function formatDateTime(iso: string | null | undefined): string {
+  return iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+}
+
+/**
+ * Opens, spelled out rather than left as three numbers.
+ *
+ * The dedup window means the record count and the open count are not the same
+ * thing, and an operator reading "7" has to be told which it is.
+ */
+const opensSummary = computed<string>(() => {
+  const visit = props.visit
+  if (!visit) return '—'
+
+  const records = visit.ip_offer_visits === 1 ? '1 record' : `${visit.ip_offer_visits} records`
+
+  return `${visit.ip_offer_opens} across ${records} · ${visit.open_count} in this one`
+})
+
 function geoSummary(row: SpecialOfferVisitIp): string {
   if (row.is_mdns) return 'mDNS hostname — never looked up'
   if (row.is_private) return 'Private range — never looked up'
@@ -95,6 +114,17 @@ function geoSummary(row: SpecialOfferVisitIp): string {
           <div class="flex gap-2">
             <dt class="w-40 shrink-0 text-gray-500">Primary IP</dt>
             <dd class="font-mono">{{ visit.primary_ip ?? '—' }}</dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="w-40 shrink-0 text-gray-500">Opens from this IP</dt>
+            <dd>
+              <span class="font-medium tabular-nums">{{ visit.ip_offer_opens }}</span>
+              <span class="text-xs text-gray-500"> · {{ opensSummary }}</span>
+            </dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="w-40 shrink-0 text-gray-500">First / last open</dt>
+            <dd>{{ formatDateTime(visit.created_at) }} → {{ formatDateTime(visit.last_opened_at) }}</dd>
           </div>
           <div class="flex gap-2">
             <dt class="w-40 shrink-0 text-gray-500">Page</dt>

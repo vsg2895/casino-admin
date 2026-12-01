@@ -413,6 +413,31 @@ onMounted(async () => {
         </template>
       </Column>
 
+      <!--
+        OPENS — the number the dedup window used to hide.
+
+        The big figure is every open of THIS offer from THIS address, repeats
+        inside the 30-minute window included, so opening the same link five
+        times on one device reads as 5 even though it is still one row. The
+        small line separates those opens into sessions, because "5 opens in 1
+        record" (a reload) and "5 opens in 5 records" (five returns) are
+        different visitors and must not look the same.
+      -->
+      <Column header="Opens">
+        <template #body="{ data }">
+          <span
+            class="tabular-nums font-medium"
+            :title="`${data.ip_offer_opens} open(s) of this offer from ${data.primary_ip ?? 'this record'}`"
+          >{{ data.ip_offer_opens }}</span>
+          <div v-if="data.ip_offer_visits > 1" class="text-xs text-gray-500">
+            in {{ data.ip_offer_visits }} records
+          </div>
+          <div v-else-if="data.open_count > 1" class="text-xs text-gray-500">
+            this record
+          </div>
+        </template>
+      </Column>
+
       <Column header="Flags">
         <template #body="{ data }">
           <div class="flex flex-wrap gap-1">

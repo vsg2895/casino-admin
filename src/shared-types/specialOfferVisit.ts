@@ -92,6 +92,28 @@ export interface SpecialOfferVisit {
   is_hosting: boolean
   unique_ip_count: number
 
+  /**
+   * HOW OFTEN THE LINK WAS OPENED.
+   *
+   * `open_count` is this record's own — the first open plus every repeat the
+   * 30-minute dedup window folded into it, which is why a reload adds no row
+   * but is not lost either. `ip_offer_opens` is the same address against the
+   * same offer across ALL records, and is what the Opens column shows.
+   * `ip_offer_visits` is how many records those opens are spread over: four
+   * opens in one record is someone reloading, four in four is someone coming
+   * back on four days.
+   *
+   * A record with no primary_ip reports its own count for all three rather
+   * than 0 — an unknown address is not an identity and is never grouped with
+   * other unknowns.
+   */
+  open_count: number
+  ip_offer_opens: number
+  ip_offer_visits: number
+
+  /** The LAST open. `created_at` is the first. */
+  last_opened_at: string | null
+
   client_ipv4: string | null
   client_ipv6: string | null
 
