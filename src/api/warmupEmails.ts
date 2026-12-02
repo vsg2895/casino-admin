@@ -86,9 +86,13 @@ export function exportWarmupEmails(search?: string): Promise<void> {
 
 // Runs synchronously and returns the per-row breakdown, unlike the newsletter
 // import — a warmup list is small enough that the admin gets an answer at once.
-export function importWarmupEmails(file: File): Promise<WarmupImportSummary> {
+/** @param tagIds applied to every address in the file, new or already on the list */
+export function importWarmupEmails(file: File, tagIds: number[] = []): Promise<WarmupImportSummary> {
   const form = new FormData()
   form.append('file', file)
+  // tag_ids[] so PHP reads an array. Nothing is sent when none are chosen,
+  // which is exactly how every import worked before tags existed.
+  for (const id of tagIds) form.append('tag_ids[]', String(id))
   return client
     .post<WarmupImportSummary>('/admin/warmup-emails/import', form, {
       headers: { 'Content-Type': 'multipart/form-data' },

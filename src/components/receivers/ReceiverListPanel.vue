@@ -26,12 +26,15 @@ import Select from 'primevue/select'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import { asLocalDate, browserTimezone } from '@/utils/dayFilters'
 import type { ReceiverListApi, ReceiverListFilters, ReceiverSentFilter, ReceiverSources } from '@/api/receiverLists'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
+import { listReceiverTags } from '@/api/receiverTags'
+import type { ReceiverTag } from '@shared/types/receiverTag'
 import type { MailgunReceiver, MailgunReceiverImport, ReceiverSourceLabel } from '@shared/types/mailgunReceiver'
 
 const props = defineProps<{
@@ -276,13 +279,31 @@ function onFile(e: Event): void {
   importFile.value = (e.target as HTMLInputElement).files?.[0] ?? null
 }
 
+/*
+ * Tags chosen on the upload, applied to EVERY address in the file — including
+ * ones already on the list, which is what makes re-uploading a file to label a
+ * batch you already hold work. Suppressed addresses are refused at the door
+ * and are never tagged.
+ */
+const importTagIds = ref<number[]>([])
+const tagChoices = ref<ReceiverTag[]>([])
+
+async function loadTags(): Promise<void> {
+  try {
+    tagChoices.value = await listReceiverTags()
+  } catch {
+    // Non-fatal: the import still works, it just cannot be tagged from here.
+    tagChoices.value = []
+  }
+}
+
 const canImport = computed(() => importFile.value !== null)
 
 async function startImport(): Promise<void> {
   if (!canImport.value || importFile.value === null) return
   importing.value = true
   try {
-    const res = await api.importFile(importFile.value, importSource.value)
+    const res = await api.importFile(importFile.value, importSource.value, importTagIds.value)
     importRow.value = res.data
     poll(res.data.id)
   } catch {
@@ -322,7 +343,7 @@ function formatDate(iso: string | null): string {
 
 onMounted(async () => {
   // In parallel: the filter's options do not gate the table.
-  await Promise.all([reload(), loadSources()])
+  await Promise.all([reload(), loadSources(), loadTags()])
 })
 </script>
 
@@ -423,6 +444,22 @@ onMounted(async () => {
           </template>
         </Column>
 
+
+        <!--
+          Tags, where the import put them. Shown so an operator can confirm a
+          tagged import actually landed before pointing a campaign at it —
+          without this the tag is invisible until a schedule mails the wrong
+          number of people.
+        -->
+        <Column header="Tags" :style="{ width: '200px' }">
+          <template #body="{ data }: { data: MailgunReceiver }">
+            <div v-if="(data.tags ?? []).length" class="flex flex-wrap gap-1">
+              <Tag v-for="t in data.tags" :key="t.id" :value="t.name" severity="secondary" />
+            </div>
+            <span v-else class="text-xs text-gray-300">—</span>
+          </template>
+        </Column>
+
         <!-- Unsubscribed is the one state worth interrupting a scan for: those
              rows are excluded from every send and cannot be re-enabled here. -->
         <Column header="" :style="{ width: '140px' }">
@@ -506,6 +543,26 @@ onMounted(async () => {
           <p class="mt-1 text-xs text-gray-500">
             Stamped on every address in this file. In {{ credentialsScreen }} you can point a
             credential at one source or both, and it will only mail those.
+          </p>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-gray-600">
+            Tags <span class="text-gray-400">(optional)</span>
+          </label>
+          <MultiSelect
+            v-model="importTagIds"
+            :options="tagChoices"
+            option-label="name"
+            option-value="id"
+            display="chip"
+            filter
+            placeholder="No tags"
+            fluid
+          />
+          <p class="mt-1 text-xs text-gray-500">
+            Applied to every address in this file, including ones already on the list. A schedule
+            can then mail just this batch. Create tags under Custom Receivers → Tags.
           </p>
         </div>
 

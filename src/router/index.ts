@@ -406,6 +406,17 @@ const router = createRouter({
           component: () => import('@/views/customReceivers/SendgridReceivers.vue'),
           meta: { requiresAuth: true, title: 'Sendgrid Receivers' },
         },
+        /*
+         * Tags live under Custom Receivers because that is where most of them
+         * are applied — but they cover Warmup too, which is why the screen
+         * reports counts per list rather than pretending to belong to one.
+         */
+        {
+          path: 'custom-receivers/tags',
+          name: 'receiver-tags',
+          component: () => import('@/views/receiverTags/List.vue'),
+          meta: { requiresAuth: true, title: 'Receiver Tags' },
+        },
         {
           path: 'custom-receivers',
           name: 'custom-receivers',

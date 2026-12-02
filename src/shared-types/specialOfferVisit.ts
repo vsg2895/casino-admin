@@ -165,6 +165,19 @@ export interface SpecialOfferVisitFilters {
   ip?: string
   ip_type?: VisitIpType
   mismatch_only?: boolean
+  /**
+   * Only addresses that opened the offer MORE THAN ONCE — counting both the
+   * repeats folded into a single record by the 30-minute window and the ones
+   * spread over several records.
+   */
+  repeat_only?: boolean
+  /**
+   * The same filter with a number instead of a checkbox: keep only addresses
+   * with at least this many opens of the offer. `repeat_only` is exactly
+   * `min_opens: 2`, and when both are sent the larger threshold wins.
+   * Anything below 2 is ignored — every record has at least one open.
+   */
+  min_opens?: number
   vpn_only?: boolean
   has_ipv6?: boolean
   page?: number

@@ -64,7 +64,12 @@ export interface ReceiverListApi {
    */
   resetSends(clearErrors?: boolean): Promise<number>
   /** Upload a spreadsheet. The work is queued; poll `importStatus` until `finished_at`. */
-  importFile(file: File, sourceLabel?: ReceiverSourceLabel): Promise<ApiResponse<MailgunReceiverImport>>
+  /** @param tagIds applied to every address in the file, new or already on the list */
+  importFile(
+    file: File,
+    sourceLabel?: ReceiverSourceLabel,
+    tagIds?: number[],
+  ): Promise<ApiResponse<MailgunReceiverImport>>
   importStatus(id: number): Promise<ApiResponse<MailgunReceiverImport>>
 }
 
@@ -95,11 +100,14 @@ export function receiverListApi(base: string): ReceiverListApi {
         .post<{ affected: number }>(`${base}/reset-sends`, { clear_errors: clearErrors })
         .then((r) => r.data.affected),
 
-    importFile: (file, sourceLabel) => {
+    importFile: (file, sourceLabel, tagIds) => {
       const form = new FormData()
       form.append('file', file)
       // Omitted when absent, so the column's own default applies.
       if (sourceLabel) form.append('source_label', sourceLabel)
+      // Sent as tag_ids[] so PHP reads an array. Nothing is sent when none
+      // are chosen, which is exactly how every import worked before tags.
+      for (const id of tagIds ?? []) form.append('tag_ids[]', String(id))
 
       return client.post<ApiResponse<MailgunReceiverImport>>(`${base}/import`, form).then((r) => r.data)
     },

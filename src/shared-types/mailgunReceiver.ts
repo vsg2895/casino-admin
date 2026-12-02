@@ -9,6 +9,8 @@
 // `unsubscribe_token` is deliberately absent. It is a bearer credential and is
 // never returned by the API — it exists only inside the emailed link.
 
+import type { ReceiverTag } from './receiverTag'
+
 export type MailgunReceiverSource = 'import' | 'manual'
 
 /**
@@ -40,6 +42,12 @@ export interface MailgunReceiver {
   last_sent_at: string | null
   sent_count: number
   last_error: string | null
+  /**
+   * Tags on this address. Present only when the endpoint eager-loaded them;
+   * an address with none is the ordinary case, and is reachable by every
+   * campaign exactly as it was before tags existed.
+   */
+  tags?: ReceiverTag[]
   created_at: string
   updated_at: string
 }

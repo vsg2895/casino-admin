@@ -1,3 +1,4 @@
+import type { ReceiverTag } from './receiverTag'
 import type { Site } from './site'
 import type { SendgridKey } from './sendgridKey'
 import type { MailgunKey } from './mailgunKey'
@@ -10,7 +11,14 @@ export type ScheduleProvider = 'smtp' | 'sendgrid' | 'mailgun'
 export type ScheduleAudience = 'newsletters' | 'mailgun_receivers' | 'sendgrid_receivers' | 'warmup'
 
 // How often the campaign runs.
-export type ScheduleFrequency = 'daily' | 'weekly' | 'monthly'
+/**
+ * How often a schedule runs.
+ *
+ * `once` is the odd one out and the only one that is not a time-of-day: it
+ * carries `run_once_at`, fires at that single moment and never again. The
+ * other three are unchanged.
+ */
+export type ScheduleFrequency = 'daily' | 'weekly' | 'monthly' | 'once'
 
 /**
  * WHICH email a schedule sends: one of the site's stored templates, or the
@@ -72,6 +80,21 @@ export interface EmailSchedule {
   time: string // 'HH:MM'
   day_of_week: number | null // 0=Sun..6=Sat, only when frequency = 'weekly'
   day_of_month: number | null // 1..31, only when frequency = 'monthly'
+  /** ISO-8601. The single moment a `once` schedule runs; null for every other cadence. */
+  run_once_at: string | null
+  /**
+   * Whether a `once` schedule has already had its run — derived from
+   * `last_run_at`, never stored. Always false for a recurring schedule, which
+   * never completes. An `active` one-off that has completed will not fire
+   * again, so the listing must not show it as simply "Active".
+   */
+  once_completed: boolean
+  /**
+   * Which tags of the list this schedule mails. EMPTY MEANS THE WHOLE LIST,
+   * never "nobody" — which is what every schedule written before tags existed
+   * carries. Only ever present for a Custom Receivers or Warmup audience.
+   */
+  tags?: ReceiverTag[]
   provider: ScheduleProvider // delivery transport
   sendgrid_key_id: number | null // stored key id, only when provider = 'sendgrid'
   sendgrid_key?: SendgridKey | null // hydrated key (masked), when loaded
@@ -101,6 +124,14 @@ export interface UpsertEmailSchedulePayload {
   time: string
   day_of_week?: number | null
   day_of_month?: number | null
+  /** Required by the API when frequency = 'once'; cleared otherwise. */
+  run_once_at?: string | null
+  /**
+   * Tag ids to narrow the list to. Omitted leaves the current selection
+   * alone; an empty array clears it. The API refuses tags on the
+   * `newsletters` audience.
+   */
+  tag_ids?: number[]
   provider: ScheduleProvider
   sendgrid_key_id?: number | null
   mailgun_key_id?: number | null

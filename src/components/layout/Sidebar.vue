@@ -96,6 +96,10 @@ const navGroups: NavGroup[] = [
     children: [
       { label: 'Mailgun Receivers',  to: '/custom-receivers/mailgun',  icon: 'pi-users' },
       { label: 'Sendgrid Receivers', to: '/custom-receivers/sendgrid', icon: 'pi-users' },
+      // Covers Warmup as well as these two lists; it sits here because this is
+      // where tags are applied, and the screen itself says which list each
+      // count belongs to.
+      { label: 'Tags',               to: '/custom-receivers/tags',     icon: 'pi-tag' },
     ],
   },
   {

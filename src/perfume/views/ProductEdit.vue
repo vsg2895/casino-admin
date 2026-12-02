@@ -143,6 +143,9 @@ onMounted(async () => {
   }
 })
 
+/** Above this a "sample" is a bottle someone flagged by mistake; the backend's repair command uses the same number. */
+const SAMPLE_MAX_ML = 20
+
 function addVariant(sample = false): void {
   form.variants.push({ volume_ml: sample ? 2 : null, label: sample ? '2 ml sample' : '', price: null, old_price: null, stock: 0, is_sample: sample })
 }
@@ -286,15 +289,26 @@ async function save(): Promise<void> {
           <Button label="Add volume" icon="pi pi-plus" size="small" text @click="addVariant(false)" />
         </div>
       </div>
+      <p class="mb-3 text-xs text-gray-500">
+        <strong>Sample</strong> means a tester decant — the 2 ml vial, not a size on sale. A sample carries no price on a catalog card, never counts as in
+        stock and is skipped by the volume, price and in-stock filters. A 30 / 50 / 100 ml bottle is <strong>Add volume</strong>.
+      </p>
       <p v-if="form.variants.length === 0" class="text-xs text-gray-400">No volumes yet — the product cannot be bought without one.</p>
-      <div v-for="(v, i) in form.variants" :key="i" class="mb-2 grid grid-cols-[90px_1fr_120px_120px_90px_90px_40px] items-end gap-2">
-        <div><label class="text-[11px] text-gray-500">ml</label><InputNumber v-model="v.volume_ml" fluid :use-grouping="false" :min="1" @update:model-value="labelFor(v)" /></div>
-        <div><label class="text-[11px] text-gray-500">Label</label><InputText v-model="v.label" fluid placeholder="100 ml" /></div>
-        <div><label class="text-[11px] text-gray-500">Price $</label><InputNumber v-model="v.price" fluid :use-grouping="false" :min="0" :max-fraction-digits="2" placeholder="—" /></div>
-        <div><label class="text-[11px] text-gray-500">Old price $</label><InputNumber v-model="v.old_price" fluid :use-grouping="false" :min="0" :max-fraction-digits="2" placeholder="—" /></div>
-        <div><label class="text-[11px] text-gray-500">Stock</label><InputNumber v-model="v.stock" fluid :use-grouping="false" :min="0" /></div>
-        <label class="flex items-center gap-1 pb-2 text-xs text-gray-600"><ToggleSwitch v-model="v.is_sample" /> Sample</label>
-        <Button icon="pi pi-trash" text severity="danger" size="small" aria-label="Remove" @click="form.variants.splice(i, 1)" />
+      <div v-for="(v, i) in form.variants" :key="i" class="mb-2">
+        <div class="grid grid-cols-[90px_1fr_120px_120px_90px_90px_40px] items-end gap-2">
+          <div><label class="text-[11px] text-gray-500">ml</label><InputNumber v-model="v.volume_ml" fluid :use-grouping="false" :min="1" @update:model-value="labelFor(v)" /></div>
+          <div><label class="text-[11px] text-gray-500">Label</label><InputText v-model="v.label" fluid placeholder="100 ml" /></div>
+          <div><label class="text-[11px] text-gray-500">Price $</label><InputNumber v-model="v.price" fluid :use-grouping="false" :min="0" :max-fraction-digits="2" placeholder="—" /></div>
+          <div><label class="text-[11px] text-gray-500">Old price $</label><InputNumber v-model="v.old_price" fluid :use-grouping="false" :min="0" :max-fraction-digits="2" placeholder="—" /></div>
+          <div><label class="text-[11px] text-gray-500">Stock</label><InputNumber v-model="v.stock" fluid :use-grouping="false" :min="0" /></div>
+          <label class="flex items-center gap-1 pb-2 text-xs text-gray-600"><ToggleSwitch v-model="v.is_sample" /> Sample</label>
+          <Button icon="pi pi-trash" text severity="danger" size="small" aria-label="Remove" @click="form.variants.splice(i, 1)" />
+        </div>
+        <!-- A bottle left flagged as a tester is invisible to every price, stock and filter on the storefront, and its product page still looks right. -->
+        <p v-if="v.is_sample && (v.volume_ml ?? 0) >= SAMPLE_MAX_ML" class="mt-1 text-xs text-amber-600">
+          {{ v.volume_ml }} ml is a bottle, not a tester. Turn <strong>Sample</strong> off, or the storefront prices no card from it, counts it out of stock
+          and leaves it out of the filters.
+        </p>
       </div>
       <p v-if="errors.variants" class="mt-1 text-xs text-red-600">{{ errors.variants }}</p>
     </section>

@@ -4,6 +4,7 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Select from 'primevue/select'
 import InputText from 'primevue/inputtext'
+import InputNumber from 'primevue/inputnumber'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
@@ -62,6 +63,14 @@ const dateFrom = ref<Date | null>(null)
 const dateTo = ref<Date | null>(null)
 
 const isDirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(applied.value))
+
+/*
+ * The toggle IS `min_opens: 2`, so once a threshold is typed it can only
+ * weaken it or do nothing. Disabling it beats letting an operator set two
+ * controls that quietly disagree — the backend takes the larger of the two
+ * either way.
+ */
+const thresholdCoversRepeat = computed(() => (draft.value.min_opens ?? 0) >= 2)
 
 const siteOptions = computed(() =>
   sitesStore.sites.map((s) => ({ value: s.id, label: s.name })),
@@ -301,6 +310,17 @@ onMounted(async () => {
         <InputText v-model="draft.ip" placeholder="203.0.113" fluid />
       </div>
       <div>
+        <label class="mb-1 block text-xs font-medium text-gray-700">Min opens</label>
+        <InputNumber
+          v-model="draft.min_opens"
+          :min="2"
+          :max="9999"
+          placeholder="Any"
+          show-buttons
+          fluid
+        />
+      </div>
+      <div>
         <label class="mb-1 block text-xs font-medium text-gray-700">Seen as</label>
         <Select
           v-model="draft.ip_type as VisitIpType | undefined"
@@ -324,6 +344,29 @@ onMounted(async () => {
       <div class="flex items-center gap-2">
         <ToggleSwitch v-model="draft.has_ipv6 as boolean" input-id="f-v6" />
         <label for="f-v6" class="text-sm text-gray-700">Has IPv6</label>
+      </div>
+      <!--
+        Repeat visitors. Catches BOTH shapes a repeat takes: several opens
+        folded into one record by the 30-minute window, and opens spread over
+        several records. Filtering on the record count alone would hide the
+        commonest repeat of all — someone who simply reloaded.
+      -->
+      <div class="flex items-center gap-2">
+        <ToggleSwitch
+          v-model="draft.repeat_only as boolean"
+          input-id="f-repeat"
+          :disabled="thresholdCoversRepeat"
+        />
+        <label
+          for="f-repeat"
+          class="text-sm"
+          :class="thresholdCoversRepeat ? 'text-gray-400' : 'text-gray-700'"
+          :title="thresholdCoversRepeat
+            ? 'Already covered: Min opens is set to 2 or more'
+            : 'Opened this offer more than once from the same address'"
+        >
+          Repeat opens only
+        </label>
       </div>
 
       <div class="flex items-end gap-2">

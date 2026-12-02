@@ -2,6 +2,8 @@
 // Not site-scoped: warmup builds the reputation of the shared sending mailbox,
 // so a single global list is the correct model.
 
+import type { ReceiverTag } from './receiverTag'
+
 export interface WarmupEmail {
   id: number
   email: string
@@ -18,6 +20,12 @@ export interface WarmupEmail {
    * from every warmup run and from every schedule that targets warmup.
    */
   unsubscribed_at: string | null
+  /**
+   * Tags on this address. Present only when the endpoint eager-loaded them;
+   * an address with none is the ordinary case, and is reachable by every
+   * campaign exactly as it was before tags existed.
+   */
+  tags?: ReceiverTag[]
   created_at: string
   updated_at: string
 }

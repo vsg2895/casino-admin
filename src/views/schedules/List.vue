@@ -8,6 +8,8 @@ import InputText from 'primevue/inputtext'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import DatePicker from 'primevue/datepicker'
+import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
@@ -16,6 +18,8 @@ import * as api from '@/api/emailSchedules'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import * as sendgridApi from '@/api/sendgridKeys'
 import * as mailgunApi from '@/api/mailgunKeys'
+import { listReceiverTags } from '@/api/receiverTags'
+import type { ReceiverTag } from '@shared/types/receiverTag'
 import Textarea from 'primevue/textarea'
 import type {
   EmailSchedule,
@@ -116,6 +120,9 @@ const frequencyOptions: { label: string; value: ScheduleFrequency }[] = [
   { label: 'Every day', value: 'daily' },
   { label: 'Every week', value: 'weekly' },
   { label: 'Every month', value: 'monthly' },
+  // The odd one out: not a time-of-day but a single moment, after which the
+  // schedule never fires again.
+  { label: 'Once, on a date', value: 'once' },
 ]
 const providerOptions: { label: string; value: ScheduleProvider }[] = [
   { label: 'SMTP (.env credentials)', value: 'smtp' },
@@ -183,9 +190,26 @@ function audienceDetail(s: EmailSchedule): string {
 }
 
 function cadenceLabel(s: EmailSchedule): string {
+  if (s.frequency === 'once') {
+    if (!s.run_once_at) return 'Once — no date set'
+    const when = new Date(s.run_once_at).toLocaleString('en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+    // "Sent" rather than "Once on …" once it has run: an active one-off that
+    // has already fired will never fire again, and saying only when it was
+    // due reads as though it still will.
+    return s.once_completed ? `Sent ${when}` : `Once on ${when}`
+  }
   if (s.frequency === 'weekly') return `Every ${weekdays[s.day_of_week ?? 0]} at ${s.time}`
   if (s.frequency === 'monthly') return `Monthly on day ${s.day_of_month ?? 1} at ${s.time}`
   return `Every day at ${s.time}`
+}
+
+/** "VIP, Black Friday" — or the whole list, which is what no tags means. */
+function tagsLabel(s: EmailSchedule): string {
+  const tags = s.tags ?? []
+  return tags.length === 0 ? 'Whole list' : tags.map((t) => t.name).join(', ')
 }
 
 function providerLabel(s: EmailSchedule): string {
@@ -240,6 +264,49 @@ const fieldErrors = ref<Record<string, string>>({})
 // The first level of the audience choice; `form.audience` holds the real value.
 const audienceGroup = ref<AudienceGroup>('newsletters')
 
+/*
+ * The one-off's moment, as a Date for the picker.
+ *
+ * Kept beside the form rather than in it because PrimeVue's DatePicker binds
+ * a Date and the payload carries an ISO string; converting in both directions
+ * in one place is what stops a timezone drifting between them.
+ */
+const runOnceAt = ref<Date | null>(null)
+
+/** Local 'HH:MM' for the derived `time`, or null when nothing is picked. */
+function localTime(d: Date | null): string | null {
+  if (!d) return null
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/**
+ * The picked moment as 'YYYY-MM-DD HH:MM', in the OPERATOR'S timezone.
+ *
+ * Deliberately not toISOString(), which converts to UTC: the server stores and
+ * compares local wall-clock times, so a campaign set for 18:33 must arrive as
+ * 18:33 and not as whatever that is in UTC.
+ */
+function toIsoMinute(d: Date | null): string | null {
+  if (!d) return null
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Tags available to narrow a Custom Receivers / Warmup audience. */
+const tagChoices = ref<ReceiverTag[]>([])
+
+async function loadTags(): Promise<void> {
+  try {
+    tagChoices.value = await listReceiverTags()
+  } catch {
+    tagChoices.value = []
+  }
+}
+
+/** Newsletter subscribers belong to a site and carry no tags. */
+const audienceSupportsTags = computed(() => form.audience !== 'newsletters')
+
 function groupOf(audience: ScheduleAudience): AudienceGroup {
   if (audience === 'mailgun_receivers' || audience === 'sendgrid_receivers') return 'custom'
   return audience
@@ -275,6 +342,8 @@ function emptyForm(): UpsertEmailSchedulePayload {
     time: '03:00',
     day_of_week: 1,
     day_of_month: 1,
+    run_once_at: null,
+    tag_ids: [],
     provider: 'smtp',
     sendgrid_key_id: null,
     mailgun_key_id: null,
@@ -285,6 +354,8 @@ const form = reactive<UpsertEmailSchedulePayload>(emptyForm())
 
 function openCreate(): void {
   Object.assign(form, emptyForm())
+  runOnceAt.value = null
+  void loadTags()
   audienceGroup.value = 'newsletters'
   editingId.value = null
   fieldErrors.value = {}
@@ -312,11 +383,15 @@ function openEdit(s: EmailSchedule): void {
     time: s.time,
     day_of_week: s.day_of_week ?? 1,
     day_of_month: s.day_of_month ?? 1,
+    run_once_at: s.run_once_at,
+    tag_ids: (s.tags ?? []).map((t) => t.id),
     provider: s.provider,
     sendgrid_key_id: s.sendgrid_key_id,
     mailgun_key_id: s.mailgun_key_id,
     active: s.active,
   })
+  runOnceAt.value = s.run_once_at ? new Date(s.run_once_at) : null
+  void loadTags()
   audienceGroup.value = groupOf(s.audience)
   editingId.value = s.id
   fieldErrors.value = {}
@@ -331,9 +406,27 @@ function openEdit(s: EmailSchedule): void {
  */
 function payload(): UpsertEmailSchedulePayload {
   const custom = form.template === 'custom'
+  const once = form.frequency === 'once'
 
   return {
     ...form,
+    /*
+     * The one-off's date, and the TIME derived from it.
+     *
+     * The form shows a single date-and-time control, but `time` is still what
+     * the dispatcher pre-filters on for every schedule in the network — so it
+     * is filled from the picked moment rather than left stale. The API does
+     * the same derivation; sending it keeps the form honest about what it
+     * saved.
+     */
+    run_once_at: once ? toIsoMinute(runOnceAt.value) : null,
+    time: once ? localTime(runOnceAt.value) ?? form.time : form.time,
+    /*
+     * Tags belong to the three global lists. Newsletters carry none, and the
+     * API refuses the pair — cleared here so switching audience in the form
+     * cannot leave a selection behind that would then be rejected on save.
+     */
+    tag_ids: form.audience === 'newsletters' ? [] : (form.tag_ids ?? []),
     custom_from_name: custom ? form.custom_from_name : null,
     custom_from_address: custom ? form.custom_from_address : null,
     custom_subject: custom ? form.custom_subject : null,
@@ -547,6 +640,18 @@ onMounted(async () => {
           <template #body="{ data }: { data: EmailSchedule }">
             <span class="text-gray-800">{{ audienceLabel(data) }}</span>
             <span class="block text-xs text-gray-400">{{ audienceDetail(data) }}</span>
+            <!--
+              Which slice of the list, on the row. "Whole list" is stated
+              rather than left blank: the difference between a campaign aimed
+              at one tag and one aimed at everybody is the single most
+              expensive thing to get wrong on this screen.
+            -->
+            <span v-if="data.audience !== 'newsletters'" class="mt-0.5 block text-xs">
+              <i class="pi pi-tag mr-1 text-[10px] text-gray-400" />
+              <span :class="(data.tags ?? []).length ? 'text-indigo-600' : 'text-gray-400'">
+                {{ tagsLabel(data) }}
+              </span>
+            </span>
             <!-- A schedule saved before counts existed sends nobody until edited. -->
             <Tag v-if="data.blocked_reason" value="Needs a count" severity="warn" class="mt-1" v-tooltip.top="data.blocked_reason" />
             <!-- Visible on the row, not only inside the dialog: mailing people
@@ -788,6 +893,37 @@ onMounted(async () => {
               <p v-if="err('cooldown_days')" class="mt-1 text-xs text-red-600">{{ err('cooldown_days') }}</p>
             </div>
           </div>
+          <!--
+            TAGS. Only for the three global lists; newsletter subscribers
+            belong to a site and carry none, which is why this disappears
+            rather than sitting there empty.
+
+            "Whole list" as the placeholder, not "None": an empty selection is
+            not an empty audience, and reading it as one is the mistake this
+            control has to prevent.
+          -->
+          <div v-if="audienceSupportsTags" class="mt-3 border-t border-gray-100 pt-3">
+            <label class="mb-1 block text-xs font-medium text-gray-600">
+              Tags <span class="text-gray-400">(optional)</span>
+            </label>
+            <MultiSelect
+              v-model="form.tag_ids"
+              :options="tagChoices"
+              option-label="name"
+              option-value="id"
+              display="chip"
+              filter
+              placeholder="Whole list"
+              fluid
+            />
+            <p class="mt-1 text-xs text-gray-400">
+              Leave empty to mail the whole list. Pick one or more to mail only addresses carrying
+              any of them — the count per run and the rest days below then apply to that smaller
+              set. Opt-outs, suppressions and cooldowns still apply on top.
+            </p>
+            <p v-if="err('tag_ids')" class="mt-1 text-xs text-red-600">{{ err('tag_ids') }}</p>
+          </div>
+
           <p v-if="form.audience === 'warmup'" class="mt-2 text-xs text-amber-600">
             Warmup addresses are your seed mailboxes. A send here moves their warmup
             "Last sent", so a warmup run will not contact them again inside its own cooldown.
@@ -828,10 +964,32 @@ onMounted(async () => {
               <Select v-model="form.frequency" :options="frequencyOptions" option-label="label" option-value="value" fluid />
               <p v-if="err('frequency')" class="mt-1 text-xs text-red-600">{{ err('frequency') }}</p>
             </div>
-            <div>
+            <!--
+              The recurring cadences ask for a time of day. A one-off asks for
+              a whole moment instead, so the plain Time field steps aside
+              rather than sitting there meaning nothing.
+            -->
+            <div v-if="form.frequency !== 'once'">
               <label class="mb-1 block text-xs font-medium text-gray-600">Time</label>
               <input type="time" v-model="form.time" class="h-10 w-full rounded-md border border-gray-300 px-3 text-sm" />
               <p v-if="err('time')" class="mt-1 text-xs text-red-600">{{ err('time') }}</p>
+            </div>
+            <div v-else>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Date and time</label>
+              <DatePicker
+                v-model="runOnceAt"
+                show-time
+                hour-format="24"
+                :min-date="new Date()"
+                date-format="dd/mm/yy"
+                placeholder="Pick a date and time"
+                fluid
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                Runs once, at this moment, then never again. Your local time. A run lost to a
+                restart is still sent if it comes back within 15 minutes; after that, use Run now.
+              </p>
+              <p v-if="err('run_once_at')" class="mt-1 text-xs text-red-600">{{ err('run_once_at') }}</p>
             </div>
             <div v-if="form.frequency === 'weekly'">
               <label class="mb-1 block text-xs font-medium text-gray-600">Day of week</label>

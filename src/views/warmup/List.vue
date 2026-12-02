@@ -9,11 +9,14 @@ import InputNumber from 'primevue/inputnumber'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/warmupEmails'
+import { listReceiverTags } from '@/api/receiverTags'
+import type { ReceiverTag } from '@shared/types/receiverTag'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
@@ -306,6 +309,33 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const importing = ref(false)
 const summary = ref<WarmupImportSummary | null>(null)
 
+/*
+ * The import now asks before it uploads.
+ *
+ * It used to be one click straight into the file picker. A tag has to be
+ * chosen BEFORE the file goes up — the import is synchronous and applies the
+ * tags as it writes — so there has to be a moment to choose one. Leaving the
+ * picker empty and pressing Choose file is the old behaviour exactly.
+ */
+const showImport = ref(false)
+const importTagIds = ref<number[]>([])
+const tagChoices = ref<ReceiverTag[]>([])
+
+async function loadTags(): Promise<void> {
+  try {
+    tagChoices.value = await listReceiverTags()
+  } catch {
+    // Non-fatal: the import still works, it just cannot be tagged from here.
+    tagChoices.value = []
+  }
+}
+
+function openImport(): void {
+  summary.value = null
+  showImport.value = true
+  void loadTags()
+}
+
 function triggerImport(): void {
   fileInput.value?.click()
 }
@@ -319,7 +349,7 @@ async function onFileSelected(e: Event): Promise<void> {
   importing.value = true
   summary.value = null
   try {
-    summary.value = await api.importWarmupEmails(file)
+    summary.value = await api.importWarmupEmails(file, importTagIds.value)
     toast.add({ severity: 'success', summary: 'Import complete', detail: summary.value.message, life: 6000 })
     await reloadFromFirstPage()
   } catch (e: unknown) {
@@ -603,7 +633,7 @@ onMounted(async () => {
       <div class="flex flex-wrap items-center gap-2">
         <RecordCount label="Total Warmup Emails" :total="recordTotal" :loading="loading" />
         <Button label="History" icon="pi pi-history" severity="secondary" outlined @click="router.push({ name: 'email-history', query: { tab: 'warmup' } })" />
-        <Button label="Import" icon="pi pi-upload" severity="secondary" outlined :loading="importing" @click="triggerImport" />
+        <Button label="Import" icon="pi pi-upload" severity="secondary" outlined :loading="importing" @click="openImport" />
         <Button label="Export Excel" icon="pi pi-download" severity="secondary" outlined :loading="exporting" :disabled="recordTotal === 0" @click="doExport" />
         <Button label="Send warmup" icon="pi pi-send" severity="secondary" outlined @click="openSend" />
         <Button label="Stop run" icon="pi pi-ban" severity="danger" outlined @click="showCancel = true" />
@@ -612,6 +642,56 @@ onMounted(async () => {
     </div>
 
     <input ref="fileInput" type="file" accept=".xlsx,.csv" class="hidden" @change="onFileSelected" />
+
+    <Dialog
+      :visible="showImport"
+      modal
+      header="Import warmup addresses"
+      :style="{ width: '520px' }"
+      @update:visible="showImport = $event"
+    >
+      <div class="space-y-4">
+        <p class="text-sm text-gray-600">
+          Upload an .xlsx or .csv file with an <strong>Email</strong> column. Duplicates and
+          invalid addresses are skipped and reported.
+        </p>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-gray-600">
+            Tags <span class="text-gray-400">(optional)</span>
+          </label>
+          <MultiSelect
+            v-model="importTagIds"
+            :options="tagChoices"
+            option-label="name"
+            option-value="id"
+            display="chip"
+            filter
+            placeholder="No tags"
+            fluid
+          />
+          <p class="mt-1 text-xs text-gray-500">
+            Applied to every address in this file, including ones already on the list. A schedule
+            aimed at Warmup can then be narrowed to just this batch. Manage tags under Custom
+            Receivers → Tags.
+          </p>
+        </div>
+
+        <div v-if="summary" class="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+          {{ summary.message }}
+        </div>
+      </div>
+
+      <template #footer>
+        <Button label="Close" text @click="showImport = false" />
+        <Button
+          label="Choose file"
+          icon="pi pi-upload"
+          :loading="importing"
+          @click="triggerImport"
+        />
+      </template>
+    </Dialog>
 
     <!-- Last run ────────────────────────────────────────────────────────────
          Above the import banner because it answers the question this screen is
@@ -796,6 +876,21 @@ onMounted(async () => {
         <Column header="" :style="{ width: '150px' }">
           <template #body="{ data }: { data: WarmupEmail }">
             <Tag v-if="data.unsubscribed_at" value="Unsubscribed" severity="danger" />
+          </template>
+        </Column>
+
+        <!--
+          Tags, where the import put them. Shown so an operator can confirm a
+          tagged import actually landed before pointing a campaign at it —
+          without this the tag is invisible until a schedule mails the wrong
+          number of people.
+        -->
+        <Column header="Tags" :style="{ width: '200px' }">
+          <template #body="{ data }: { data: WarmupEmail }">
+            <div v-if="(data.tags ?? []).length" class="flex flex-wrap gap-1">
+              <Tag v-for="t in data.tags" :key="t.id" :value="t.name" severity="secondary" />
+            </div>
+            <span v-else class="text-xs text-gray-300">—</span>
           </template>
         </Column>
 
