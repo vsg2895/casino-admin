@@ -1,4 +1,5 @@
 import client from './client'
+import { downloadFile } from './download'
 import type {
   ForumAdminSection,
   ForumArticle,
@@ -276,6 +277,41 @@ export function listMembers(params?: ForumMemberFilters): Promise<ForumMemberPag
 /** Members matching the filters — a dedicated COUNT, issued beside listMembers(). */
 export function countMembers(params?: Omit<ForumMemberFilters, 'page' | 'per_page'>): Promise<number> {
   return client.get<{ total: number }>('/admin/forum-members/count', { params }).then((r) => r.data.total)
+}
+
+/** The two shapes the Users export comes in. */
+export type ForumMemberExportFormat = 'csv' | 'xlsx'
+
+/**
+ * The members matching these filters, as a file the browser saves.
+ *
+ * Takes the SAME filters as the listing, search included, so the file is what
+ * the screen is showing rather than "everyone" — and it is built from the same
+ * query server-side, so the two cannot disagree about who matches. Both
+ * formats come from one endpoint and carry the same columns; only the writer
+ * differs.
+ *
+ * Goes through downloadFile(): the endpoint is behind the Sanctum bearer
+ * token, which a plain <a href> would not send.
+ */
+export function exportMembers(
+  params?: Omit<ForumMemberFilters, 'page' | 'per_page'>,
+  format: ForumMemberExportFormat = 'csv',
+): Promise<void> {
+  const query = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(params ?? {})) {
+    // null and '' mean "no filter" on this screen; a boolean has to travel as
+    // 0/1 so PHP's validator reads it as one.
+    if (value === null || value === undefined || value === '') continue
+    query.set(key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value))
+  }
+
+  // Always sent, so the request says which file it wants rather than relying
+  // on the server's default staying what it is today.
+  query.set('format', format)
+
+  return downloadFile(`/admin/forum-members/export?${query.toString()}`, `forum-users.${format}`)
 }
 
 /**

@@ -42,6 +42,18 @@ export interface ReceiverListFilters {
   source?: 'import' | 'manual'
   /** Whose list an address came from. */
   source_label?: ReceiverSourceLabel
+  /**
+   * Show only addresses carrying ANY of these tags. Omit for every tag.
+   *
+   * Serialized by axios as `tag_ids[]=1&tag_ids[]=2`, so PHP reads an array.
+   */
+  tag_ids?: number[]
+  /**
+   * Include the addresses that carry NO tag at all — the "No tags" option in
+   * the picker, which is a selection and not the absence of one. Alone it
+   * shows only untagged addresses; beside `tag_ids` it is OR'd with them.
+   */
+  untagged?: boolean
 }
 
 /** The two sources with their counts — what the pickers are built from. */

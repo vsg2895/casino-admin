@@ -25,6 +25,7 @@ import Tag from 'primevue/tag'
 import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/forum'
+import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
 import type {
@@ -77,6 +78,20 @@ const postsFor = ref<ForumMemberRow | null>(null)
 const memberPosts = ref<ForumModerationPost[]>([])
 const postsLoading = ref(false)
 
+/**
+ * The filters as the API takes them — one definition for the listing, the
+ * count and the export, so the file cannot hold a different set of people
+ * from the rows that are on screen.
+ */
+function activeFilters() {
+  return {
+    status: status.value,
+    role: role.value,
+    verified: verified.value,
+    search: search.value.trim() || null,
+  }
+}
+
 /** Is anything narrowing the list? Drives the wording of the count. */
 const hasFilters = computed(
   () => status.value !== null || role.value !== null || verified.value !== null || search.value.trim() !== '',
@@ -85,12 +100,7 @@ const hasFilters = computed(
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const filters = {
-      status: status.value,
-      role: role.value,
-      verified: verified.value,
-      search: search.value.trim() || null,
-    }
+    const filters = activeFilters()
     const [res, count] = await Promise.all([
       api.listMembers({ page: page.value, per_page: perPage.value, ...filters }),
       // Never fatal: without it the paginator still pages forward one at a time.
@@ -109,6 +119,28 @@ async function load(): Promise<void> {
 function apply(): void {
   page.value = 1
   void load()
+}
+
+/**
+ * Download what the filters match, not the page being looked at.
+ *
+ * The server re-runs the same filtered query and streams it, so the file is
+ * the whole matching set however many pages it spans — the pager's 25 rows are
+ * a view, not the answer.
+ */
+// WHICH button is working, not merely that one is: two buttons sharing a
+// boolean would both spin on either click.
+const exporting = ref<ForumMemberExportFormat | null>(null)
+
+async function doExport(format: ForumMemberExportFormat): Promise<void> {
+  exporting.value = format
+  try {
+    await api.exportMembers(activeFilters(), format)
+  } catch {
+    toast.add({ severity: 'error', summary: 'Could not export those users', life: 4000 })
+  } finally {
+    exporting.value = null
+  }
 }
 
 function onPage(e: { page: number; rows: number }): void {
@@ -208,6 +240,26 @@ onMounted(() => void load())
         <Select v-model="verified" :options="verifiedOptions" option-label="label" option-value="value" class="w-40" />
       </div>
       <Button label="Apply" icon="pi pi-filter" @click="apply" />
+      <!-- Exports exactly what the filters match, across every page. Same rows
+           and same columns in both files — pick the one your tool opens.
+           Disabled on an empty result rather than handing back a file with
+           only a heading row. -->
+      <Button
+        label="Export CSV"
+        icon="pi pi-download"
+        outlined
+        :loading="exporting === 'csv'"
+        :disabled="recordTotal === 0 || exporting !== null"
+        @click="doExport('csv')"
+      />
+      <Button
+        label="Export Excel"
+        icon="pi pi-file-excel"
+        outlined
+        :loading="exporting === 'xlsx'"
+        :disabled="recordTotal === 0 || exporting !== null"
+        @click="doExport('xlsx')"
+      />
 
       <!-- The count of what the FILTERS match, not of the table: the
            dedicated COUNT, requested with every load, which is also what

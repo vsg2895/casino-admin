@@ -19,6 +19,20 @@ export interface WarmupFilters {
   page?: number
   per_page?: number
   search?: string
+  /**
+   * Show only addresses carrying ANY of these tags. Omit for every tag.
+   *
+   * Serialized by axios as `tag_ids[]=1&tag_ids[]=2`, so PHP reads an array.
+   * Same query string as the Custom Receivers lists — the three global lists
+   * carry the same tags and are filtered the same way.
+   */
+  tag_ids?: number[]
+  /**
+   * Include the addresses that carry NO tag at all — the "No tags" option in
+   * the picker, which is a selection and not the absence of one. Alone it
+   * shows only untagged addresses; beside `tag_ids` it is OR'd with them.
+   */
+  untagged?: boolean
 }
 
 export interface WarmupHistoryFilters {
@@ -76,12 +90,27 @@ export function bulkDeleteWarmupEmails(ids: number[]): Promise<{ deleted: number
   return client.post<{ deleted: number }>('/admin/warmup-emails/bulk-delete', { ids }).then((r) => r.data)
 }
 
-// The list as an .xlsx, honouring the current search. Its first column is
-// headed "Email", so the file can be fed straight back to the import below.
-export function exportWarmupEmails(search?: string): Promise<void> {
-  const term = search?.trim() ?? ''
-  const query = term === '' ? '' : `?${new URLSearchParams({ search: term }).toString()}`
-  return downloadFile(`/admin/warmup-emails/export${query}`, 'warmup-emails.xlsx')
+/**
+ * The list as an .xlsx, honouring the CURRENT FILTERS — search and tags alike.
+ *
+ * Takes the same object the listing and the count are given, because the
+ * server builds all three from one query: the file is what the screen is
+ * showing, across every page. Its first column is headed "Email", so the file
+ * can be fed straight back to the import below.
+ */
+export function exportWarmupEmails(filters?: Omit<WarmupFilters, 'page' | 'per_page'>): Promise<void> {
+  const query = new URLSearchParams()
+  const term = filters?.search?.trim() ?? ''
+
+  if (term !== '') query.set('search', term)
+  // Repeated `tag_ids[]`, the shape PHP reads as an array — the same one axios
+  // produces for the listing, so the two requests cannot be read differently.
+  for (const id of filters?.tag_ids ?? []) query.append('tag_ids[]', String(id))
+  if (filters?.untagged) query.set('untagged', '1')
+
+  const qs = query.toString()
+
+  return downloadFile(`/admin/warmup-emails/export${qs ? `?${qs}` : ''}`, 'warmup-emails.xlsx')
 }
 
 // Runs synchronously and returns the per-row breakdown, unlike the newsletter

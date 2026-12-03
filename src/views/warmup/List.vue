@@ -16,6 +16,7 @@ import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/warmupEmails'
 import { listReceiverTags } from '@/api/receiverTags'
+import { splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
 import type { ReceiverTag } from '@shared/types/receiverTag'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
@@ -63,9 +64,34 @@ const recordTotal = ref<number | null>(null)
 const search = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
-function activeFilters(): { search?: string } {
+/**
+ * The tag filter, with "No tags" as its first option.
+ *
+ * Same control, same wording and same pseudo id as the schedule form's
+ * audience picker and the Custom Receivers filter, from utils/tagSelection —
+ * warmup is one of the three lists a schedule can narrow by tag, so this is
+ * where an operator checks such a selection before pointing a campaign at it.
+ *
+ * Empty is every address, tagged or not, exactly as this screen behaved
+ * before tags existed.
+ */
+const tagFilterIds = ref<number[]>([])
+const tagFilterOptions = computed(() => withUntaggedOption(tagChoices.value))
+
+function activeFilters(): Omit<api.WarmupFilters, 'page' | 'per_page'> {
+  const filters: Omit<api.WarmupFilters, 'page' | 'per_page'> = {}
   const term = search.value.trim()
-  return term === '' ? {} : { search: term }
+
+  if (term !== '') filters.search = term
+
+  // The pseudo option is split back out: real ids narrow by tag, "No tags"
+  // travels as its own flag. Neither key is sent when nothing is picked, so an
+  // unfiltered listing issues exactly the query it always did.
+  const tags = splitTagSelection(tagFilterIds.value)
+  if (tags.tagIds.length > 0) filters.tag_ids = tags.tagIds
+  if (tags.untagged) filters.untagged = true
+
+  return filters
 }
 
 async function reload(): Promise<void> {
@@ -106,6 +132,10 @@ watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(reloadFromFirstPage, 400)
 })
+
+// No debounce: a tag is one click, not a word being typed, so waiting 400ms
+// would only make the screen feel slow.
+watch(tagFilterIds, () => void reloadFromFirstPage())
 
 // ── Last run ─────────────────────────────────────────────────────────────────
 // "How many went out last time?" — the question on opening this screen the
@@ -290,13 +320,15 @@ function confirmBulkDelete(): Promise<void> {
 }
 
 // ── Excel export ──────────────────────────────────────────────────────────────
-// Every address matching the search box, not just the page on screen.
+// Every address matching the CURRENT FILTERS — search and tags — not just the
+// page on screen. The server runs the same query behind the listing, the count
+// and this file.
 const exporting = ref(false)
 
 async function doExport(): Promise<void> {
   exporting.value = true
   try {
-    await api.exportWarmupEmails(search.value)
+    await api.exportWarmupEmails(activeFilters())
   } catch {
     toast.add({ severity: 'error', summary: 'Export failed', detail: 'The warmup list could not be exported. Please try again.', life: 5000 })
   } finally {
@@ -615,7 +647,10 @@ async function send(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([reload(), sitesStore.fetchSites(), loadLastSend()])
+  // loadTags() here as well as on the import dialog: the filter needs its
+  // options on arrival, and the call is cheap — the tag list is not paginated
+  // and is capped at a 64-character name.
+  await Promise.all([reload(), sitesStore.fetchSites(), loadLastSend(), loadTags()])
 })
 </script>
 
@@ -825,7 +860,25 @@ onMounted(async () => {
 
     <!-- Toolbar -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <InputText v-model="search" placeholder="Search by email" class="w-72" />
+      <div class="flex flex-wrap items-center gap-3">
+        <InputText v-model="search" placeholder="Search by email" class="w-72" />
+        <!-- Tags, with "No tags" first. Not a tag: it stands for the addresses
+             that carry none, which is the only way to see "everyone except the
+             batch I just imported". Empty is every address, tagged or not, and
+             the Excel export honours whatever is picked here. -->
+        <MultiSelect
+          v-model="tagFilterIds"
+          :options="tagFilterOptions"
+          option-label="name"
+          option-value="id"
+          display="chip"
+          filter
+          :max-selected-labels="2"
+          selected-items-label="{0} tags"
+          placeholder="Any tag"
+          class="w-56"
+        />
+      </div>
       <Button
         v-if="selectedIds.length > 0"
         :label="`Delete selected (${selectedIds.length})`"

@@ -17,6 +17,21 @@
  * the shared suppression list — neither of which an admin can set from here,
  * which is why both remain visible as filters.
  *
+ * The Tags filter is the SAME control as the schedule form's audience picker,
+ * "No tags" option included, from utils/tagSelection — this is the screen an
+ * operator checks a tag selection on before pointing a campaign at it, so the
+ * two must describe the same set. What a schedule then mails is narrower
+ * still: opt-outs, suppressions, the daily claim and its cooldown apply on top.
+ *
+ * DELETE HERE IS PERMANENT, which is why both confirmations say so. It used to
+ * be a soft delete, and the row it left behind still held the unique index on
+ * `email`: the importer counted it as a DUPLICATE while this table and its
+ * COUNT badge hid it, so clearing the list and re-uploading the same file
+ * reported "Receivers 0 / Imported 0 / Duplicates 52". A deleted address is
+ * free to be imported again — unless the person had unsubscribed, in which case
+ * the backend keeps the opt-out on the suppression list and the next import
+ * reports them as Suppressed.
+ *
  */
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import DataTable from 'primevue/datatable'
@@ -34,6 +49,7 @@ import type { ReceiverListApi, ReceiverListFilters, ReceiverSentFilter, Receiver
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { listReceiverTags } from '@/api/receiverTags'
+import { splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
 import type { ReceiverTag } from '@shared/types/receiverTag'
 import type { MailgunReceiver, MailgunReceiverImport, ReceiverSourceLabel } from '@shared/types/mailgunReceiver'
 
@@ -109,6 +125,32 @@ async function loadSources(): Promise<void> {
   sources.value = await api.sources().catch(() => null)
 }
 
+/**
+ * The tag filter, with "No tags" as its first option.
+ *
+ * Same control and same wording as the schedule form's audience picker, from
+ * the same helper — the two have to agree, because this screen is where an
+ * operator checks who a schedule filtered by that selection will reach.
+ *
+ * Empty is every address, tagged or not, exactly as the screen behaved before
+ * tags existed.
+ */
+const tagFilterIds = ref<number[]>([])
+
+/** Loaded once and shared by the filter and the import dialog. */
+const tagChoices = ref<ReceiverTag[]>([])
+const tagFilterOptions = computed(() => withUntaggedOption(tagChoices.value))
+
+async function loadTags(): Promise<void> {
+  try {
+    tagChoices.value = await listReceiverTags()
+  } catch {
+    // Non-fatal: the table and the import still work, they just cannot be
+    // filtered or tagged by tag.
+    tagChoices.value = []
+  }
+}
+
 const sentOptions = [
   { label: 'Sent and not sent', value: null },
   { label: 'Sent', value: 'yes' },
@@ -132,6 +174,13 @@ function activeFilters(): Filters {
   if (term !== '') f.search = term
   if (sent.value !== null) f.sent = sent.value
   if (sourceLabel.value !== null) f.source_label = sourceLabel.value
+
+  // The pseudo option is split back out: real ids narrow by tag, "No tags"
+  // travels as its own flag. Neither key is sent when nothing is picked, so an
+  // unfiltered listing issues exactly the query it always did.
+  const tags = splitTagSelection(tagFilterIds.value)
+  if (tags.tagIds.length > 0) f.tag_ids = tags.tagIds
+  if (tags.untagged) f.untagged = true
 
   // Dropped when "Never sent" is selected: those rows have no last-sent date, so
   // sending a range would return nothing and read as a broken filter.
@@ -177,6 +226,7 @@ async function clearFilters(): Promise<void> {
   sourceLabel.value = null
   sentFrom.value = null
   sentTo.value = null
+  tagFilterIds.value = []
   await applyFilters()
 }
 
@@ -242,14 +292,19 @@ async function save(): Promise<void> {
 }
 
 async function remove(r: MailgunReceiver): Promise<void> {
-  if (!window.confirm(`Delete ${r.email}?`)) return
+  if (!window.confirm(`Permanently delete ${r.email}? This cannot be undone.`)) return
   await api.remove(r.id)
   await reload()
 }
 
 async function bulkDelete(): Promise<void> {
   if (selected.value.length === 0) return
-  if (!window.confirm(`Delete ${selected.value.length} receivers?`)) return
+  if (
+    !window.confirm(
+      `Permanently delete ${selected.value.length} receivers? This cannot be undone.`,
+    )
+  )
+    return
   const affected = await api.bulkDelete(selected.value.map((r) => r.id))
   selected.value = []
   await reload()
@@ -286,16 +341,6 @@ function onFile(e: Event): void {
  * and are never tagged.
  */
 const importTagIds = ref<number[]>([])
-const tagChoices = ref<ReceiverTag[]>([])
-
-async function loadTags(): Promise<void> {
-  try {
-    tagChoices.value = await listReceiverTags()
-  } catch {
-    // Non-fatal: the import still works, it just cannot be tagged from here.
-    tagChoices.value = []
-  }
-}
 
 const canImport = computed(() => importFile.value !== null)
 
@@ -375,6 +420,21 @@ onMounted(async () => {
         option-label="label"
         option-value="value"
         placeholder="Any source"
+        class="w-56"
+      />
+      <!-- Tags, with "No tags" first. Not a tag: it stands for the addresses
+           that carry none, which is the only way to see "everyone except the
+           batch I just imported". Empty is every address, tagged or not. -->
+      <MultiSelect
+        v-model="tagFilterIds"
+        :options="tagFilterOptions"
+        option-label="name"
+        option-value="id"
+        display="chip"
+        filter
+        :max-selected-labels="2"
+        selected-items-label="{0} tags"
+        placeholder="Any tag"
         class="w-56"
       />
       <DatePicker

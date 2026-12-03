@@ -67,6 +67,21 @@ export interface EmailSchedule {
   limit: number | null // emails per run; null only on a schedule saved before counts existed
   cooldown_days: number // 1..365
   /**
+   * Whether that rest period applies at all.
+   *
+   * False everywhere unless an admin deliberately switched it off. With it
+   * true the run takes the newest `limit` addresses however recently they were
+   * mailed, so a recurring schedule keeps contacting the same head of the list
+   * instead of walking down it — what a warmup list wants, and what a long
+   * receivers list does not. `cooldown_days` is still reported and still
+   * stored, so unchecking the box restores the window it already had.
+   *
+   * It switches off ONE rule: opt-outs, suppressions, the receiver lists'
+   * one-send-per-day claim and the newsletter audience's own 24-hour promotion
+   * dedup all still apply.
+   */
+  ignore_cooldown: boolean
+  /**
    * Whether this schedule mails addresses that opted out of its site.
    *
    * False everywhere unless an admin deliberately turned it on. An opt-out is
@@ -95,6 +110,12 @@ export interface EmailSchedule {
    * carries. Only ever present for a Custom Receivers or Warmup audience.
    */
   tags?: ReceiverTag[]
+  /**
+   * Whether addresses carrying NO tag are in the audience too. OR'd with
+   * `tags`: true with an empty `tags` is "only the untagged ones", true with a
+   * tag is "both". False with an empty `tags` is the whole list.
+   */
+  include_untagged: boolean
   provider: ScheduleProvider // delivery transport
   sendgrid_key_id: number | null // stored key id, only when provider = 'sendgrid'
   sendgrid_key?: SendgridKey | null // hydrated key (masked), when loaded
@@ -119,6 +140,8 @@ export interface UpsertEmailSchedulePayload {
   audience: ScheduleAudience
   limit: number
   cooldown_days: number
+  /** Absent means the rest period applies, which is what every schedule does. */
+  ignore_cooldown?: boolean
   include_unsubscribed?: boolean
   frequency: ScheduleFrequency
   time: string
@@ -132,6 +155,11 @@ export interface UpsertEmailSchedulePayload {
    * `newsletters` audience.
    */
   tag_ids?: number[]
+  /**
+   * Also mail the addresses that carry no tag at all. Omitted is false. The
+   * API refuses it on the `newsletters` audience, exactly as it refuses tags.
+   */
+  include_untagged?: boolean
   provider: ScheduleProvider
   sendgrid_key_id?: number | null
   mailgun_key_id?: number | null

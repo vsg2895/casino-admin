@@ -6,6 +6,7 @@ import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
 import InputText from 'primevue/inputtext'
 import ToggleSwitch from 'primevue/toggleswitch'
+import Checkbox from 'primevue/checkbox'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import DatePicker from 'primevue/datepicker'
@@ -19,6 +20,7 @@ import { pageWindow, pagerMeta } from '@/utils/pagination'
 import * as sendgridApi from '@/api/sendgridKeys'
 import * as mailgunApi from '@/api/mailgunKeys'
 import { listReceiverTags } from '@/api/receiverTags'
+import { UNTAGGED, splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
 import type { ReceiverTag } from '@shared/types/receiverTag'
 import Textarea from 'primevue/textarea'
 import type {
@@ -185,8 +187,13 @@ const templateAudienceError = computed(() =>
 const htmlBytes = computed(() => new TextEncoder().encode(form.custom_html ?? '').length)
 
 function audienceDetail(s: EmailSchedule): string {
-  const days = s.cooldown_days === 1 ? '1 day' : `${s.cooldown_days} days`
-  return `${(s.limit ?? 0).toLocaleString()} per run · rest ${days}`
+  // "no rest" spelled out rather than the stored number, which is kept but
+  // means nothing while the box is checked — printing it would describe a
+  // window that is not being applied.
+  const rest = s.ignore_cooldown
+    ? 'no rest'
+    : `rest ${s.cooldown_days === 1 ? '1 day' : `${s.cooldown_days} days`}`
+  return `${(s.limit ?? 0).toLocaleString()} per run · ${rest}`
 }
 
 function cadenceLabel(s: EmailSchedule): string {
@@ -304,6 +311,16 @@ async function loadTags(): Promise<void> {
   }
 }
 
+/**
+ * What the picker offers: "No tags" first, then the real tags.
+ *
+ * Both the option and the pseudo id come from utils/tagSelection, shared with
+ * the Custom Receivers filter — the screen an operator checks a selection
+ * against before pointing a schedule at it, so the two must name and number it
+ * identically.
+ */
+const tagOptions = computed(() => withUntaggedOption(tagChoices.value))
+
 /** Newsletter subscribers belong to a site and carry no tags. */
 const audienceSupportsTags = computed(() => form.audience !== 'newsletters')
 
@@ -335,6 +352,8 @@ function emptyForm(): UpsertEmailSchedulePayload {
     audience: 'newsletters',
     limit: 100,
     cooldown_days: 1,
+    // The rest period applies unless an operator switches it off.
+    ignore_cooldown: false,
     // Never on by default: an opt-out is the site's, and honouring it is the
     // only safe starting point.
     include_unsubscribed: false,
@@ -378,13 +397,16 @@ function openEdit(s: EmailSchedule): void {
     // what gives the schedule one.
     limit: s.limit ?? 100,
     cooldown_days: s.cooldown_days,
+    ignore_cooldown: s.ignore_cooldown,
     include_unsubscribed: s.include_unsubscribed,
     frequency: s.frequency,
     time: s.time,
     day_of_week: s.day_of_week ?? 1,
     day_of_month: s.day_of_month ?? 1,
     run_once_at: s.run_once_at,
-    tag_ids: (s.tags ?? []).map((t) => t.id),
+    // The stored flag comes back as the pseudo option, so the picker shows
+    // one selection rather than a setting the form would have to explain.
+    tag_ids: [...(s.include_untagged ? [UNTAGGED] : []), ...(s.tags ?? []).map((t) => t.id)],
     provider: s.provider,
     sendgrid_key_id: s.sendgrid_key_id,
     mailgun_key_id: s.mailgun_key_id,
@@ -404,9 +426,15 @@ function openEdit(s: EmailSchedule): void {
  * it server-side too, so a stored-template schedule can never keep a body it
  * would then send.
  */
+/** What the tag picker holds, emptied for an audience that cannot be tagged. */
+function tagSelection(): number[] {
+  return form.audience === 'newsletters' ? [] : (form.tag_ids ?? [])
+}
+
 function payload(): UpsertEmailSchedulePayload {
   const custom = form.template === 'custom'
   const once = form.frequency === 'once'
+  const tags = splitTagSelection(tagSelection())
 
   return {
     ...form,
@@ -425,8 +453,12 @@ function payload(): UpsertEmailSchedulePayload {
      * Tags belong to the three global lists. Newsletters carry none, and the
      * API refuses the pair — cleared here so switching audience in the form
      * cannot leave a selection behind that would then be rejected on save.
+     *
+     * The pseudo option is split back out: real ids go to the pivot, "no tags"
+     * to its own column.
      */
-    tag_ids: form.audience === 'newsletters' ? [] : (form.tag_ids ?? []),
+    tag_ids: tags.tagIds,
+    include_untagged: tags.untagged,
     custom_from_name: custom ? form.custom_from_name : null,
     custom_from_address: custom ? form.custom_from_address : null,
     custom_subject: custom ? form.custom_subject : null,
@@ -874,6 +906,19 @@ onMounted(async () => {
               <p class="mt-1 text-xs text-gray-400">The newest addresses on the list that may be mailed now.</p>
               <p v-if="err('limit')" class="mt-1 text-xs text-red-600">{{ err('limit') }}</p>
             </div>
+            <!--
+              THE REST PERIOD, and the switch that turns it off.
+
+              The number is disabled rather than hidden when the box is
+              checked: it is still stored, so unchecking restores the window
+              this schedule already had instead of dropping back to one day.
+
+              The hint swaps for the consequence rather than keeping the old
+              sentence with a warning bolted on — with no rest period a run
+              takes the same newest addresses every time instead of walking
+              down the list, which is the whole point on a warmup list and
+              almost never what a long list wants.
+            -->
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">Skip addresses contacted in the last</label>
               <div class="flex items-center gap-2">
@@ -882,13 +927,23 @@ onMounted(async () => {
                   type="number"
                   min="1"
                   :max="MAX_COOLDOWN_DAYS"
-                  class="h-10 w-24 rounded-md border border-gray-300 px-3 text-sm"
+                  :disabled="form.ignore_cooldown"
+                  class="h-10 w-24 rounded-md border border-gray-300 px-3 text-sm disabled:bg-gray-100 disabled:text-gray-400"
                 />
-                <span class="text-sm text-gray-600">day(s)</span>
+                <span class="text-sm" :class="form.ignore_cooldown ? 'text-gray-400' : 'text-gray-600'">day(s)</span>
               </div>
-              <p class="mt-1 text-xs text-gray-400">
+              <label class="mt-2 flex items-start gap-2">
+                <Checkbox v-model="form.ignore_cooldown" binary class="mt-0.5 shrink-0" />
+                <span class="text-xs text-gray-600">No rest period — mail every address on every run</span>
+              </label>
+              <p v-if="!form.ignore_cooldown" class="mt-1 text-xs text-gray-400">
                 An address that received this site's {{ TEMPLATE_LABELS[form.template].toLowerCase() }}
                 inside this window is skipped, so each run moves further down the list.
+              </p>
+              <p v-else class="mt-1 text-xs text-amber-600">
+                Every run takes the same newest {{ (form.limit ?? 0).toLocaleString() }} addresses, however
+                recently they were mailed — so it no longer walks down the list. Intended for warmup.
+                Opt-outs, suppressions and one-email-per-day still apply.
               </p>
               <p v-if="err('cooldown_days')" class="mt-1 text-xs text-red-600">{{ err('cooldown_days') }}</p>
             </div>
@@ -901,6 +956,12 @@ onMounted(async () => {
             "Whole list" as the placeholder, not "None": an empty selection is
             not an empty audience, and reading it as one is the mistake this
             control has to prevent.
+
+            "No tags" is the first option and is NOT a tag — it stands for the
+            addresses that carry none, and `payload()` splits it out into
+            `include_untagged`. Without it there is no way to say "everyone
+            except the batch I just imported", which is the first thing asked
+            for after a tagged import.
           -->
           <div v-if="audienceSupportsTags" class="mt-3 border-t border-gray-100 pt-3">
             <label class="mb-1 block text-xs font-medium text-gray-600">
@@ -908,7 +969,7 @@ onMounted(async () => {
             </label>
             <MultiSelect
               v-model="form.tag_ids"
-              :options="tagChoices"
+              :options="tagOptions"
               option-label="name"
               option-value="id"
               display="chip"
@@ -919,7 +980,9 @@ onMounted(async () => {
             <p class="mt-1 text-xs text-gray-400">
               Leave empty to mail the whole list. Pick one or more to mail only addresses carrying
               any of them — the count per run and the rest days below then apply to that smaller
-              set. Opt-outs, suppressions and cooldowns still apply on top.
+              set. <strong>No tags</strong> is not a tag: it stands for the addresses that carry
+              none, so picking it alone mails everyone who has never been tagged, and picking it
+              beside a tag mails both. Opt-outs, suppressions and cooldowns still apply on top.
             </p>
             <p v-if="err('tag_ids')" class="mt-1 text-xs text-red-600">{{ err('tag_ids') }}</p>
           </div>
