@@ -2,6 +2,7 @@
 // Schedules: an address a schedule sent to, skipped or failed on.
 
 import type { ScheduleAudience, ScheduleProvider } from './emailSchedule'
+import type { ReceiverTagRef } from './receiverTag'
 
 export type ScheduleSendStatus = 'sent' | 'failed' | 'skipped'
 
@@ -14,6 +15,15 @@ export interface ScheduleSendHistory {
   site_name?: string | null
   audience: ScheduleAudience
   audience_label: string
+  /**
+   * The tags the recipient carries RIGHT NOW, alphabetical — not a snapshot of
+   * what it carried when the message went out.
+   *
+   * Empty for a newsletter row (subscribers belong to a site and are not
+   * taggable), for an address nobody has tagged, and for one that has since
+   * been deleted, because deleting an address removes its tag links.
+   */
+  tags: ReceiverTagRef[]
   email: string
   /** The template sent — the site's promotion email. */
   template: string

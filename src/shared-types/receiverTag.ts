@@ -37,6 +37,20 @@ export interface ReceiverTag {
   updated_at: string | null
 }
 
+/**
+ * A tag as a LABEL only — what a screen needs to render a chip.
+ *
+ * Mirrors the `tags` array of ScheduleSendHistoryResource, which deliberately
+ * omits `counts`: how many addresses carry a tag is a question about the tag,
+ * not about the row that happens to be wearing it, and reporting it unloaded
+ * would publish three zeroes.
+ */
+export interface ReceiverTagRef {
+  id: number
+  name: string
+  slug: string
+}
+
 export interface UpsertReceiverTagPayload {
   name: string
   /** Derived from the name when omitted. */

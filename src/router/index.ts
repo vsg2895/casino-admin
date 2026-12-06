@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { perfumeRoutes } from '@/perfume/routes'
+import { emailProviderRoutes } from '@/config/emailProviders'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -366,33 +367,21 @@ const router = createRouter({
           redirect: { name: 'email-history', query: { tab: 'schedules' } },
         },
         /*
-         * UniOne — two ADDITIVE route records.
+         * Email Providers — SendGrid, UniOne, Mailgun and Email Configs, the
+         * four credential screens, generated from the registry in
+         * config/emailProviders.ts together with the sidebar group. Their old
+         * top-level paths redirect in from there, and a new provider is added
+         * in that file alone.
          *
-         * Nothing above or below is modified. The sections are independent of
-         * SendGrid Keys, Mailgun, Email Configs and Warmup.
+         * The UniOne ADDRESS LIST is not one of them: it is under Custom
+         * Receivers with the Mailgun and SendGrid lists. See that group below.
          */
-        {
-          path: 'unione',
-          name: 'unione',
-          component: () => import('@/views/unione/Keys.vue'),
-          meta: { requiresAuth: true, title: 'UniOne' },
-        },
-        {
-          path: 'unione-receivers',
-          name: 'unione-receivers',
-          component: () => import('@/views/unione/Receivers.vue'),
-          meta: { requiresAuth: true, title: 'UniOne Receivers' },
-        },
-        {
-          path: 'sendgrid-keys',
-          name: 'sendgrid-keys',
-          component: () => import('@/views/sendgridKeys/List.vue'),
-          meta: { requiresAuth: true, title: 'SendGrid Keys' },
-        },
+        ...emailProviderRoutes,
         /*
-         * Custom Receivers — two address lists, one per provider, grouped in the
-         * sidebar. The Mailgun list used to be the top-level `mailgun-receivers`
-         * screen; that path stays as a REDIRECT, because it is bookmarked.
+         * Custom Receivers — three address lists, one per provider, grouped in
+         * the sidebar. Mailgun and UniOne each used to be a top-level screen
+         * (`mailgun-receivers`, `unione-receivers`); both paths stay as
+         * REDIRECTS, because they are bookmarked.
          */
         {
           path: 'custom-receivers/mailgun',
@@ -405,6 +394,17 @@ const router = createRouter({
           name: 'custom-receivers-sendgrid',
           component: () => import('@/views/customReceivers/SendgridReceivers.vue'),
           meta: { requiresAuth: true, title: 'Sendgrid Receivers' },
+        },
+        /*
+         * The UniOne list. Same screen as before, same endpoints — only its
+         * place in the menu changed, so the component moved to sit beside its
+         * two siblings rather than under `views/unione/`.
+         */
+        {
+          path: 'custom-receivers/unione',
+          name: 'custom-receivers-unione',
+          component: () => import('@/views/customReceivers/UniOneReceivers.vue'),
+          meta: { requiresAuth: true, title: 'UniOne Receivers' },
         },
         /*
          * Tags live under Custom Receivers because that is where most of them
@@ -428,16 +428,9 @@ const router = createRouter({
           redirect: { name: 'custom-receivers-mailgun' },
         },
         {
-          path: 'mailgun-keys',
-          name: 'mailgun-keys',
-          component: () => import('@/views/mailgunKeys/List.vue'),
-          meta: { requiresAuth: true, title: 'Mailgun Keys' },
-        },
-        {
-          path: 'smtp-credentials',
-          name: 'smtp-credentials',
-          component: () => import('@/views/smtpCredentials/List.vue'),
-          meta: { requiresAuth: true, title: 'Email Configs' },
+          path: 'unione-receivers',
+          name: 'unione-receivers',
+          redirect: { name: 'custom-receivers-unione' },
         },
         {
           path: 'warmup',

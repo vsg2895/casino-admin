@@ -24,6 +24,17 @@ export interface ScheduleHistoryFilters {
   tz?: string
   /** Email prefix. */
   search?: string
+  /**
+   * The recipient's tags — ANY of them, never all. Omitted when nothing is
+   * picked, so an unfiltered listing issues the query it always did.
+   */
+  tag_ids?: number[]
+  /**
+   * Also include the rows whose recipient carries no tag — a selection of its
+   * own, OR'd with `tag_ids`. Newsletter rows count as untagged: subscribers
+   * are not taggable at all.
+   */
+  untagged?: boolean
 }
 
 export function listScheduleHistory(

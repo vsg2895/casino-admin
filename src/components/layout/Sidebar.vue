@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
+import { emailProviderPath, emailProviderSections } from '@/config/emailProviders'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -20,8 +21,8 @@ interface NavItem {
  * Discussions, Boards and the rest would have pushed it to 33 and made the
  * whole menu harder to scan for the sake of one feature.
  *
- * Grouped so far: the forum, and Custom Receivers (the Mailgun and SendGrid
- * address lists). Grouping everything else at the same time would be a large,
+ * Grouped so far: the forum, Custom Receivers (the Mailgun, SendGrid and
+ * UniOne address lists) and Email Providers (the credentials that mail them). Grouping everything else at the same time would be a large,
  * unrequested reshuffle of a menu people already know by position — the
  * pattern is here now, and the rest can adopt it when someone asks.
  */
@@ -56,12 +57,9 @@ const navItems: NavItem[] = [
   { label: 'Validate Email', to: '/validate-email', icon: 'pi-check-circle' },
   { label: 'Email Validation Stats', to: '/email-validation-stats', icon: 'pi-chart-bar' },
   { label: 'Email Validation Log', to: '/email-validation', icon: 'pi-list' },
-  { label: 'SendGrid Keys', to: '/sendgrid-keys', icon: 'pi-key' },
-  // ── UniOne: two ADDITIVE entries. No existing entry is changed. ──
-  { label: 'UniOne',         to: '/unione',         icon: 'pi-send' },
-  { label: 'UniOne Receivers', to: '/unione-receivers', icon: 'pi-address-book' },
-  { label: 'Mailgun Credentials', to: '/mailgun-keys', icon: 'pi-key' },
-  { label: 'Email Configs', to: '/smtp-credentials', icon: 'pi-server' },
+  // SendGrid Keys, UniOne, Mailgun Credentials and Email Configs used to sit
+  // here as four separate rows. They are the Email Providers group now, built
+  // from config/emailProviders.ts further down.
   { label: 'Warmup', to: '/warmup', icon: 'pi-sun' },
   // One entry for every email log — promotion, after-verification and warmup
   // are tabs inside it. Two separate "… History" entries in different parts of
@@ -88,19 +86,42 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    // The two receiver lists, one per provider. Each is mailed only by its own
-    // provider's credentials (Mailgun Credentials + Email Configs, SendGrid Keys).
+    // The three receiver lists, one per provider. Each is mailed only by its own
+    // provider's credentials (Mailgun Credentials + Email Configs, SendGrid Keys,
+    // UniOne keys), and each keeps its own screen — the group is a menu, not a
+    // merge of the lists.
     label: 'Custom Receivers',
     icon: 'pi-users',
     match: '/custom-receivers',
     children: [
       { label: 'Mailgun Receivers',  to: '/custom-receivers/mailgun',  icon: 'pi-users' },
       { label: 'Sendgrid Receivers', to: '/custom-receivers/sendgrid', icon: 'pi-users' },
-      // Covers Warmup as well as these two lists; it sits here because this is
+      { label: 'UniOne Receivers',   to: '/custom-receivers/unione',   icon: 'pi-address-book' },
+      // Covers Warmup as well as the lists above; it sits here because this is
       // where tags are applied, and the screen itself says which list each
       // count belongs to.
       { label: 'Tags',               to: '/custom-receivers/tags',     icon: 'pi-tag' },
     ],
+  },
+  {
+    /*
+     * Everything that can SEND: one row per provider whose credentials the
+     * panel stores. Generated from config/emailProviders.ts, which the router
+     * reads too — a new provider appears here by being added there, never by
+     * editing this file.
+     *
+     * Each row is still its own screen. The group is a menu, not a merge: a
+     * SendGrid key, a UniOne key, a Mailgun credential and an SMTP server
+     * have almost nothing in common beyond being a way out to the internet.
+     */
+    label: 'Email Providers',
+    icon: 'pi-send',
+    match: '/email-providers',
+    children: emailProviderSections.map((provider) => ({
+      label: provider.label,
+      to: emailProviderPath(provider),
+      icon: provider.icon,
+    })),
   },
   {
     // Big Glow Day — the perfume store (src/perfume): its own tables, API and

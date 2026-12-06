@@ -1,6 +1,12 @@
 <script setup lang="ts">
 /**
- * UniOne Receivers — its own list, plus the Warmup-style Send Emails flow.
+ * Custom Receivers → UniOne Receivers: its own list, plus the Warmup-style
+ * Send Emails flow.
+ *
+ * It was the top-level `/unione-receivers` screen until it joined its two
+ * siblings in this group. Only the route and the file location changed — the
+ * screen, its endpoints (`/admin/unione/receivers*`, via `api/unione.ts`) and
+ * the send flow are untouched, and the old path still redirects here.
  *
  * Unrelated to the newsletter subscribers: different table, different consent
  * record, no shared query anywhere.
