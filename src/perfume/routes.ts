@@ -16,6 +16,9 @@ export const perfumeRoutes: RouteRecordRaw[] = [
   page('home', 'perfume-home', 'Big Glow Day · Home page', () => import('./views/Home.vue')),
   page('orders', 'perfume-orders', 'Big Glow Day · Orders', () => import('./views/Orders.vue')),
   page('subscribers', 'perfume-subscribers', 'Big Glow Day · Subscribers', () => import('./views/Subscribers.vue')),
+  // The shop's own opt-outs. Deliberately not the casino network's
+  // /unsubscribes screen: different table, different record — see the view.
+  page('unsubscribes', 'perfume-unsubscribes', 'Big Glow Day · Unsubscribes', () => import('./views/Unsubscribes.vue')),
   page('products', 'perfume-products', 'Big Glow Day · Products', () => import('./views/Products.vue')),
   page('products/create', 'perfume-product-create', 'Big Glow Day · New product', () => import('./views/ProductEdit.vue')),
   page('products/:id/edit', 'perfume-product-edit', 'Big Glow Day · Edit product', () => import('./views/ProductEdit.vue')),

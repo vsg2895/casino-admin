@@ -132,6 +132,9 @@ const navGroups: NavGroup[] = [
     children: [
       { label: 'Orders',         to: '/perfume/orders',         icon: 'pi-shopping-cart' },
       { label: 'Subscribers',    to: '/perfume/subscribers',    icon: 'pi-users' },
+      // The shop's own opt-outs. The top-level Unsubscribes entry is the
+      // casino network's and lists nothing from here.
+      { label: 'Unsubscribes',   to: '/perfume/unsubscribes',   icon: 'pi-ban' },
       { label: 'Products',       to: '/perfume/products',       icon: 'pi-box' },
       { label: 'Brands',         to: '/perfume/brands',         icon: 'pi-bookmark' },
       { label: 'Sections',       to: '/perfume/categories',     icon: 'pi-tags' },

@@ -15,6 +15,7 @@ const ADMIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '') + '/api/perfume/admin'
  * product editor and the settings form have their own calls.
  */
 import client from '@/api/client'
+import { downloadFile } from '@/api/download'
 import { API_BASE_URL } from '@/config/urls'
 import type { ApiResponse } from '@shared/types/api'
 import type { PerfumeOrder, PerfumeProduct, PerfumeSettings, PerfumeSubscriber } from '@shared/types/perfume'
@@ -150,3 +151,43 @@ export const updateSubscriber = (id: number, payload: Record<string, unknown>): 
 
 export const deleteSubscriber = (id: number): Promise<void> =>
   client.delete(`${ADMIN}/subscribers/${id}`).then(() => undefined)
+
+// ── Unsubscribes ───────────────────────────────────────────────────────────
+//
+// The shop's opt-outs, kept apart from the casino network's `api/unsubscribes`
+// because they are not the same record: there, a row per (site, address,
+// stream); here, the state of the one subscriber. Same screen shape, different
+// source — see the backend UnsubscribeController for the full reasoning.
+export interface PerfumeUnsubscribeParams {
+  search?: string
+  page?: number
+  per_page?: number
+}
+
+export function listPerfumeUnsubscribes(
+  params: PerfumeUnsubscribeParams,
+): Promise<{ data: PerfumeSubscriber[]; meta: ProductListMeta }> {
+  return client
+    .get<{ data: PerfumeSubscriber[]; meta: ProductListMeta }>(`${ADMIN}/unsubscribes`, { params })
+    .then((r) => r.data)
+}
+
+/** The badge's number, from the same filters as the listing. */
+export const countPerfumeUnsubscribes = (params: PerfumeUnsubscribeParams): Promise<number> =>
+  client.get<{ total: number }>(`${ADMIN}/unsubscribes/count`, { params }).then((r) => r.data.total)
+
+export const exportPerfumeUnsubscribes = (params: PerfumeUnsubscribeParams): Promise<void> =>
+  downloadFile(
+    `${ADMIN}/unsubscribes/export?` + new URLSearchParams(
+      Object.entries(params).flatMap(([k, v]) => (v === undefined || v === '' ? [] : [[k, String(v)]])),
+    ).toString(),
+    'bigglowday-unsubscribes.csv',
+  )
+
+/**
+ * Clears the OPT-OUT, not the person: the address goes back on the list and
+ * the subscriber row stays. Deleting a subscriber is on the Subscribers
+ * screen.
+ */
+export const clearPerfumeUnsubscribe = (id: number): Promise<void> =>
+  client.delete(`${ADMIN}/unsubscribes/${id}`).then(() => undefined)
