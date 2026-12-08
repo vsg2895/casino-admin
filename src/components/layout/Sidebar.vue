@@ -53,6 +53,7 @@ const navItems: NavItem[] = [
   { label: 'Verify Email', to: '/verify-emails', icon: 'pi-verified' },
   { label: 'Promotion Emails', to: '/promotion-emails', icon: 'pi-megaphone' },
   { label: 'Promotion After Verification', to: '/promotion-after-verification', icon: 'pi-verified' },
+  { label: 'Bonus Templates', to: '/bonus-templates', icon: 'pi-gift' },
   { label: 'Schedule Setting', to: '/schedules',        icon: 'pi-clock' },
   { label: 'Validate Email', to: '/validate-email', icon: 'pi-check-circle' },
   { label: 'Email Validation Stats', to: '/email-validation-stats', icon: 'pi-chart-bar' },
@@ -68,6 +69,9 @@ const navItems: NavItem[] = [
   { label: 'Social Links',   to: '/social-links',   icon: 'pi-share-alt' },
   { label: 'Pages',          to: '/pages',          icon: 'pi-file' },
   { label: 'Sites',          to: '/sites',          icon: 'pi-server' },
+  // The parent brand behind every site: the name, domain and postal address
+  // the verify emails carry. Next to Sites because it is what they share.
+  { label: 'Operator',       to: '/operator',       icon: 'pi-building' },
   { label: 'Change Password', to: '/change-password', icon: 'pi-lock' },
 ]
 

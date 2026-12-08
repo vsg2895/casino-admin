@@ -126,6 +126,15 @@ const router = createRouter({
           meta: { requiresAuth: true, title: 'Verify Email' },
         },
         {
+          // The ONE global operator row — the parent brand behind every site.
+          // No :siteId, by design; a site's own override of the operated-by
+          // line is a field on its edit form instead.
+          path: 'operator',
+          name: 'operator',
+          component: () => import('@/views/operator/Edit.vue'),
+          meta: { requiresAuth: true, title: 'Operator' },
+        },
+        {
           // The ONE global post-verification promotion — no :siteId, by design.
           path: 'promotion-after-verification',
           name: 'promotion-after-verification',
@@ -139,6 +148,45 @@ const router = createRouter({
           path: 'promotion-after-verification/history',
           name: 'promotion-after-verification-history',
           redirect: { name: 'email-history', query: { tab: 'post-verification' } },
+        },
+        {
+          /*
+           * Bonus Template Builder — standing campaigns.
+           *
+           * No :siteId anywhere: a campaign's BRANDING site and its RECIPIENT
+           * SCOPE are both fields on the campaign, and they are usually
+           * different things. See @shared/types/bonusTemplate.
+           */
+          path: 'bonus-templates',
+          name: 'bonus-templates',
+          component: () => import('@/views/bonusTemplates/List.vue'),
+          meta: { requiresAuth: true, title: 'Bonus Templates' },
+        },
+        {
+          // The send log. `?template=<id>` scopes it to one campaign, which is
+          // how the list and the editor link into it — one screen rather than a
+          // separate per-campaign page to keep in step.
+          path: 'bonus-templates/history',
+          name: 'bonus-template-history',
+          component: () => import('@/views/bonusTemplates/History.vue'),
+          meta: { requiresAuth: true, title: 'Bonus Campaign History' },
+        },
+        {
+          // Create and edit are ONE component: the fields, the live preview and
+          // the placeholder table are identical, and the only difference is
+          // whether a saved row exists yet.
+          path: 'bonus-templates/new',
+          name: 'bonus-template-create',
+          component: () => import('@/views/bonusTemplates/Edit.vue'),
+          meta: { requiresAuth: true, title: 'New Bonus Campaign' },
+        },
+        {
+          // Declared AFTER the literal segments above, or 'new' and 'history'
+          // would be read as campaign ids.
+          path: 'bonus-templates/:id',
+          name: 'bonus-template-edit',
+          component: () => import('@/views/bonusTemplates/Edit.vue'),
+          meta: { requiresAuth: true, title: 'Bonus Campaign' },
         },
         {
           path: 'promotion-emails',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
@@ -78,7 +78,23 @@ function emptyForm(): UpdateSiteVerifyEmailPayload {
 
 const form = reactive<UpdateSiteVerifyEmailPayload>(emptyForm())
 
-const placeholders = '{{site_name}}, {{site_url}}, {{email}}, {{year}}, {{unsubscribe_url}}, {{verify_url}}'
+/*
+ * Placeholder names shown as literal text.
+ *
+ * They CANNOT be written inline in the template: Vue closes an interpolation at
+ * the first `}}` it meets, so `{{ '{{operator_name}}' }}` parses as the
+ * expression `'{{operator_name` and fails to compile. Every one of them is a
+ * constant here, which is the pattern `placeholders` below already followed.
+ */
+const operatorTokens = '{{operator_*}}'
+const operatorLineToken = '{{operator_line}}'
+const operatorLineSample = '“{{site_name}} is operated by …”'
+const addressDefaultToken = '{{operator_name}}, {{operator_address}}'
+
+const placeholders =
+  '{{site_name}}, {{site_url}}, {{site_contact_email}}, {{email}}, {{year}}, ' +
+  '{{unsubscribe_url}}, {{verify_url}}, {{operator_name}}, {{operator_domain}}, ' +
+  '{{operator_address}}, {{operator_line}}'
 
 const fromEmailHint = computed(
   () => `For best deliverability, use an address on your sending domain — e.g. verify@${fromDomain.value}`,
@@ -255,6 +271,15 @@ function err(field: string): string | undefined {
           Body fields also support <code class="font-mono">**bold**</code>. A
           <strong>“Verify My Email”</strong> button with the verification link is added to the email
           automatically.
+        </p>
+        <p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          The <code class="font-mono">{{ operatorTokens }}</code> placeholders come from the
+          <RouterLink to="/operator" class="font-semibold underline">Operator</RouterLink> screen —
+          one name, domain and postal address for the whole network.
+          <code class="font-mono">{{ operatorLineToken }}</code> renders
+          <span class="font-mono">{{ operatorLineSample }}</span>, or nothing when it is switched
+          off there or on this site. The verification link always points at the operator's domain,
+          whichever site this template belongs to.
         </p>
 
         <!-- Sender -->
@@ -480,13 +505,17 @@ function err(field: string): string | undefined {
                 <InputText
                   v-model="form.postal_address"
                   fluid
-                  placeholder="1234 Example Ave, Suite 100, City, ST 00000"
+                  placeholder="{{operator_name}}, {{operator_address}}"
                   :disabled="hidden('postal_address')"
                 />
                 <p v-if="err('postal_address')" class="mt-1 text-xs text-red-600">{{ err('postal_address') }}</p>
                 <p v-else class="mt-1 text-xs text-gray-500">
-                  Shown after the site name. A physical mailing address is required by
-                  CAN-SPAM for commercial email.
+                  The footer identity line. A physical mailing address is required by CAN-SPAM for
+                  commercial email, and it has to be the address of the company that answers for
+                  the mail — so the default is
+                  <code class="font-mono">{{ addressDefaultToken }}</code>, resolved from the
+                  <RouterLink to="/operator" class="underline">Operator</RouterLink> screen. Type a
+                  literal address here only to override it for this site.
                 </p>
               </div>
               <div>

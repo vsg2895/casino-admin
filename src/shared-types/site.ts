@@ -30,6 +30,14 @@ export interface Site {
    */
   newsletter_emails_enabled: boolean
   /**
+   * Does this site's email carry the "{site} is operated by {operator}." line?
+   *
+   * THREE states, not a boolean. 'inherit' is the default and follows the
+   * network-wide switch on OperatorSetting, so the line can be turned on or off
+   * everywhere in one edit; 'on' and 'off' pin this one site either way.
+   */
+  operator_line_mode: 'inherit' | 'on' | 'off'
+  /**
    * Does this site publish the countries filter? Opt-in per site, off by
    * default. The public /countries endpoints 404 when it is false, so this is
    * what the front end reads to decide whether to render the nav link at all.

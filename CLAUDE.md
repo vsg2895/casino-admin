@@ -12,9 +12,11 @@ Conventions: [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md)
 
 | Area | Screens |
 |------|---------|
-| **Sites** | list, register (one-time key modal), edit, rotate key, deactivate |
+| **Sites** | list, register (one-time key modal), edit, rotate key, deactivate, **Show operated-by line** (inherit / on / off) |
+| **Operator** | `/operator` — the ONE global parent brand: name, domain, postal address, network-wide operated-by switch. Feeds `{{operator_*}}` in the Verify Email template and the domain every verify link points at |
 | **Content** | Casinos (+ Attach to Sites, + Countries), Special Offers, Categories, Countries, Reviews (moderation), CMS/Legal Pages, Social Links |
 | **Email templates** | per site: Email Template (welcome), Verify Email, Promotion Email; plus the **global** Promotion-after-verification |
+| **Bonus Templates** | `/bonus-templates` — standing campaigns: N days after someone verifies, one bonus email, once ever. List · editor (create and edit are ONE component) · `/bonus-templates/history` (`?template=<id>` scopes it). The campaign's **branding site** and its **recipient scope** are two different fields, labelled apart on purpose |
 | **Audience** | Newsletter (email), Newsletter Phones (SMS), Unsubscribes |
 | **Delivery** | Schedules (email: the site's promotion / subscription / verify template, or custom HTML typed in the form + audience: newsletters / Custom Receivers / warmup + count + cooldown), **Email History** (schedules · verify · after-verification · warmup · SMS · UniOne runs, one tabbed section, each row deletable), Twilio Configs, SMS Templates, Warmup |
 | **Email Providers** | sidebar group: SendGrid Keys + UniOne + Mailgun Credentials + Email Configs (stored SMTP) — the credential screens, one per transport. Rows AND routes are generated from `src/config/emailProviders.ts`; adding a provider is one entry there, and nothing else. Each keeps its own view and its own `api/*.ts`. Old top-level paths (`/sendgrid-keys`, `/unione`, `/mailgun-keys`, `/smtp-credentials`) redirect to `/email-providers/<key>` |
@@ -91,6 +93,7 @@ src/
 │                  twilioConfigs, sendgridKeys, mailgunKeys, receiverLists, mailgunReceivers,
 │                  sendgridReceivers, emailSchedules,
 │                  siteEmailTemplates, siteVerifyEmails, sitePromotionEmails,
+│                  bonusTemplates,
 │                  verificationPromotion, warmupEmails, promotionHistory, unsubscribes,
 │                  emailTemplateTypes, uploads, download
 ├── stores/        Pinia — auth, sites, casinos, categories, countries, specialOffers, cmsPages,

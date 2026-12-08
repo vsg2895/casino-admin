@@ -6,6 +6,8 @@ import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
 import MultiSelect from 'primevue/multiselect'
+import Select from 'primevue/select'
+import { RouterLink } from 'vue-router'
 import axios from 'axios'
 import * as sitesApi from '@/api/sites'
 import { useCountriesStore } from '@/stores/countriesStore'
@@ -18,6 +20,7 @@ interface SiteEditForm {
   positioning: string
   revalidation_url: string
   newsletter_emails_enabled: boolean
+  operator_line_mode: 'inherit' | 'on' | 'off'
   countries_enabled: boolean
   noindex_country_ids: number[]
   reviews_enabled: boolean
@@ -60,6 +63,7 @@ const form = reactive<SiteEditForm>({
   positioning: '',
   revalidation_url: '',
   newsletter_emails_enabled: true,
+  operator_line_mode: 'inherit',
   countries_enabled: false,
   noindex_country_ids: [],
   reviews_enabled: false,
@@ -104,6 +108,18 @@ const legalMissing = computed<string[]>(() =>
 )
 
 const countriesStore = useCountriesStore()
+
+/**
+ * The three states of the per-site operated-by override.
+ *
+ * INHERIT first and labelled as the default, because it is the one almost every
+ * site should stay on: it is what lets the network switch mean anything.
+ */
+const operatorLineModes = [
+  { value: 'inherit' as const, label: 'Inherit — follow the network setting' },
+  { value: 'on' as const, label: 'On — always show it on this site' },
+  { value: 'off' as const, label: 'Off — never show it on this site' },
+]
 const countryOptions = computed(() =>
   countriesStore.countries.map((c) => ({ label: c.name, value: c.id })),
 )
@@ -121,6 +137,9 @@ watch(
       form.positioning = props.site.positioning ?? ''
       form.revalidation_url = props.site.revalidation_url ?? ''
       form.newsletter_emails_enabled = props.site.newsletter_emails_enabled
+      // Absent before the API's migration runs; 'inherit' is the default
+      // either way, so an older response selects the right option.
+      form.operator_line_mode = props.site.operator_line_mode ?? 'inherit'
       form.countries_enabled = props.site.countries_enabled
       form.noindex_country_ids = [...(props.site.noindex_country_ids ?? [])]
       // Options for the "hidden from search" picker; loaded once per session.
@@ -166,6 +185,7 @@ async function submit(): Promise<void> {
       positioning: form.positioning.trim() || null,
       revalidation_url: form.revalidation_url.trim() || null,
       newsletter_emails_enabled: form.newsletter_emails_enabled,
+      operator_line_mode: form.operator_line_mode,
       countries_enabled: form.countries_enabled,
       // Only when the API sent the set: before its migration runs the field is
       // absent, and sending [] would read as "clear it".
@@ -269,6 +289,28 @@ async function submit(): Promise<void> {
         </span>
         <ToggleSwitch class="shrink-0" v-model="form.newsletter_emails_enabled" />
       </label>
+
+      <div>
+        <label class="mb-1 block text-sm font-medium text-gray-700">Show operated-by line</label>
+        <Select
+          v-model="form.operator_line_mode"
+          :options="operatorLineModes"
+          option-label="label"
+          option-value="value"
+          fluid
+        />
+        <p v-if="fieldErrors.operator_line_mode" class="mt-1 text-xs text-red-600">
+          {{ fieldErrors.operator_line_mode }}
+        </p>
+        <p v-else class="mt-1 text-xs text-gray-500">
+          Whether this site's verify email carries the
+          <span class="font-mono">“{{ site?.name ?? 'Site' }} is operated by Winpalack.”</span>
+          line. <strong>Inherit</strong> follows the network-wide switch on the
+          <RouterLink to="/operator" class="text-indigo-600 underline">Operator</RouterLink>
+          screen, so the line can be turned on or off everywhere in one edit. Pick On or Off
+          only to pin this one site against it.
+        </p>
+      </div>
 
       <div>
         <label class="mb-1 block text-sm font-medium text-gray-700">Positioning</label>

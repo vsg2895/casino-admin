@@ -19,6 +19,8 @@ export interface UpdateSitePayload {
   revalidation_url?: string | null
   active?: boolean
   newsletter_emails_enabled?: boolean
+  /** 'inherit' follows the network switch on the Operator screen. */
+  operator_line_mode?: 'inherit' | 'on' | 'off'
   countries_enabled?: boolean
   /** The whole set: what is sent replaces it. */
   noindex_country_ids?: number[]
