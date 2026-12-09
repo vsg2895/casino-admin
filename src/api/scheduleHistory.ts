@@ -17,10 +17,20 @@ export interface ScheduleHistoryFilters {
   audience?: ScheduleAudience
   provider?: ScheduleProvider
   status?: ScheduleSendStatus
-  /** Inclusive `YYYY-MM-DD` bounds on the send date, in `tz`. */
+  /**
+   * Inclusive bounds on when the send happened, read in `tz`.
+   *
+   * `YYYY-MM-DD` for a whole day, or `YYYY-MM-DDTHH:mm` for a whole minute —
+   * what the screen's `datetime-local` pickers produce. A time is worth having
+   * because a daily campaign's runs are minutes apart, and `from = to = the
+   * same minute` is a valid one-run window.
+   */
   from?: string
   to?: string
-  /** The operator's IANA zone, so a "day" is their day. Set from the browser. */
+  /**
+   * The operator's IANA zone, so their 23:15 is the one that gets filtered.
+   * Set from the browser, and the same zone the Sent column renders in.
+   */
   tz?: string
   /** Email prefix. */
   search?: string

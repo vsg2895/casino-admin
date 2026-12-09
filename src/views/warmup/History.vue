@@ -65,9 +65,23 @@ const search = ref('')
 const siteId = ref<number | null>(null)
 const template = ref<string | null>(null)
 const status = ref<WarmupSendStatus | null>(null)
-// `sent_at` range, as YYYY-MM-DD strings straight from <input type="date">.
+/**
+ * The `sent_at` window, as `YYYY-MM-DDTHH:mm` strings straight from the
+ * datetime inputs, or blank.
+ *
+ * Local wall-clock, sent as typed and paired with `tz`: the server places the
+ * boundary in that zone (App\Support\DayWindow). Never converted here — doing
+ * that conversion in the browser is the bug `utils/dayFilters` warns about.
+ */
 const sentFrom = ref('')
 const sentTo = ref('')
+
+/**
+ * The zone the Sent window is read in — the browser's, which is also the zone
+ * the table's timestamps are rendered in. Shown on screen so the two are
+ * provably the same one.
+ */
+const filterZone = browserTimezone()
 const templates = ref<WarmupTemplate[]>([])
 
 const siteOptions = computed(() => [
@@ -299,16 +313,18 @@ const removeHistoryRow = (id: number) => api.deleteWarmupHistory(id)
         class="w-44"
         placeholder="All outcomes"
       />
-      <!-- `sent_at` range. Native date inputs rather than a PrimeVue DatePicker:
-           they emit exactly the YYYY-MM-DD the API expects, with no parsing or
-           locale round-trip in between. `max`/`min` cross-bind the two so the
-           range cannot be inverted into a query that can never match. -->
+      <!-- `sent_at` range. Native datetime inputs rather than a PrimeVue
+           DatePicker: they emit exactly the `YYYY-MM-DDTHH:mm` the API expects,
+           with no parsing or locale round-trip in between. The time matters —
+           warmup sends run many times a day, so a whole day narrows little.
+           `max`/`min` cross-bind the two so the range cannot be inverted into a
+           query that can never match. -->
       <div class="flex items-center gap-2">
         <label class="text-xs font-medium text-gray-500" for="sent-from">Sent from</label>
         <input
           id="sent-from"
           v-model="sentFrom"
-          type="date"
+          type="datetime-local"
           :max="sentTo || undefined"
           class="h-10 rounded-md border border-gray-300 px-3 text-sm"
         />
@@ -318,10 +334,11 @@ const removeHistoryRow = (id: number) => api.deleteWarmupHistory(id)
         <input
           id="sent-to"
           v-model="sentTo"
-          type="date"
+          type="datetime-local"
           :min="sentFrom || undefined"
           class="h-10 rounded-md border border-gray-300 px-3 text-sm"
         />
+        <span class="text-[11px] text-gray-400">{{ filterZone }}</span>
       </div>
       <!-- Apply is the ONLY thing that commits the draft. Disabled while the
            inputs match what is already on screen, so the button cannot be used

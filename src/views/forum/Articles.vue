@@ -22,7 +22,7 @@ import DatePicker from 'primevue/datepicker'
 import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
-import { asLocalDate, browserTimezone } from '@/utils/dayFilters'
+import { asLocalDateTime, browserTimezone } from '@/utils/dayFilters'
 import * as api from '@/api/forum'
 import { handPageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
@@ -174,12 +174,16 @@ async function load(): Promise<void> {
       casino_id: fCasino.value,
       status: fStatus.value,
       pinned: fPinned.value,
-      // The LOCAL day plus the zone. `toISOString().slice(0, 10)` was here
+      // The LOCAL moment plus the zone. `toISOString().slice(0, 10)` was here
       // and shifted the date: a picker returns local midnight, which for an
       // operator east of Greenwich is the PREVIOUS day in UTC — so choosing
       // the 20th filtered the 19th. See utils/dayFilters.
-      from: asLocalDate(fFrom.value),
-      to: asLocalDate(fTo.value),
+      //
+      // Date AND time: a busy board posts many articles a day, and the server
+      // bounds whatever unit is given — a whole day for a bare date, a whole
+      // minute when the clock is set.
+      from: asLocalDateTime(fFrom.value),
+      to: asLocalDateTime(fTo.value),
       tz: browserTimezone(),
       search: fSearch.value.trim() || null,
     }
@@ -375,11 +379,11 @@ onMounted(async () => {
       </div>
       <div class="filter-field">
         <label class="mb-1 block text-xs font-medium text-gray-700">From</label>
-        <DatePicker v-model="fFrom" date-format="yy-mm-dd" show-icon class="w-40" />
+        <DatePicker v-model="fFrom" date-format="yy-mm-dd" show-time hour-format="24" show-icon class="w-52" />
       </div>
       <div class="filter-field">
         <label class="mb-1 block text-xs font-medium text-gray-700">To</label>
-        <DatePicker v-model="fTo" date-format="yy-mm-dd" show-icon class="w-40" />
+        <DatePicker v-model="fTo" date-format="yy-mm-dd" show-time hour-format="24" show-icon class="w-52" />
       </div>
       <!-- The FLEXIBLE field. Five fixed-width controls plus the button came to
            a few pixels more than the row, so Apply wrapped to a line of its

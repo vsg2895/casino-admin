@@ -139,6 +139,20 @@ export interface PreviewBonusTemplatePayload {
   body?: string | null
 }
 
+/**
+ * "Send test" for a campaign that is not saved yet.
+ *
+ * The preview payload plus a recipient — the create screen posts exactly what
+ * is on screen. `from_email` is REQUIRED here while the preview leaves it
+ * optional: the pane can render a From line that is still being typed, a
+ * transport cannot send without a real one.
+ */
+export interface SendTestBonusTemplatePayload extends PreviewBonusTemplatePayload {
+  to: string
+  name?: string | null
+  from_email: string
+}
+
 /** A bonus the builder may choose: everything EXCEPT special offers. */
 export interface BonusTemplateBonusOption {
   id: number

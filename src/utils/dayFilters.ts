@@ -38,6 +38,28 @@ export function asLocalDate(d: Date | null | undefined): string | null {
 }
 
 /**
+ * The LOCAL date AND time, as `YYYY-MM-DDTHH:mm`.
+ *
+ * For the windows where a whole day is too coarse — a list that sends every
+ * few minutes produces thousands of rows a day, and "which run?" is the actual
+ * question. Built from the local getters for exactly the reason above: the
+ * wall-clock the operator picked is the wall-clock that gets sent, and `tz`
+ * travels with it so the server can place the boundary.
+ *
+ * The server reads a whole MINUTE from this, at both ends, so a window with
+ * the same value in both fields selects one minute rather than nothing.
+ */
+export function asLocalDateTime(d: Date | null | undefined): string | null {
+  const date = asLocalDate(d)
+
+  if (date === null || !d) return null
+
+  const pad = (n: number): string => String(n).padStart(2, '0')
+
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/**
  * The browser's IANA timezone, e.g. "Europe/Tallinn".
  *
  * Paired with `asLocalDate()` on every request that carries a day filter.

@@ -26,7 +26,7 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
-import { asLocalDate, browserTimezone } from '@/utils/dayFilters'
+import { asLocalDate, asLocalDateTime, browserTimezone } from '@/utils/dayFilters'
 import * as api from '@/api/unione'
 import { handPageWindow, pagerMeta } from '@/utils/pagination'
 import client from '@/api/client'
@@ -163,8 +163,16 @@ function currentFilters(): api.UniOneReceiverFilters {
     to: asLocalDate(fTo.value),
     search: fSearch.value || null,
     sent: fSent.value,
-    sent_from: sentWindowDisabled.value ? null : asLocalDate(fSentFrom.value),
-    sent_to: sentWindowDisabled.value ? null : asLocalDate(fSentTo.value),
+    /*
+     * The SEND window carries a time; the "Added" window above does not.
+     *
+     * Not an inconsistency — they are different questions, and the labels say
+     * so. An address is added once, so its day identifies it. A list is mailed
+     * over and over, so "sent on the 9th" is most of the list and the useful
+     * question is which RUN, which is a minute.
+     */
+    sent_from: sentWindowDisabled.value ? null : asLocalDateTime(fSentFrom.value),
+    sent_to: sentWindowDisabled.value ? null : asLocalDateTime(fSentTo.value),
     last_status: fLastStatus.value,
     min_sends: fMinSends.value,
     max_sends: fMaxSends.value,
@@ -487,12 +495,12 @@ onMounted(() => void load())
           <div class="flex flex-wrap items-center gap-2">
             <Select v-model="fSent" :options="sentOptions" option-label="label" option-value="value" placeholder="Any send state" class="w-44" size="small" />
             <DatePicker
-              v-model="fSentFrom" date-format="yy-mm-dd" show-icon placeholder="Sent from"
-              class="w-40" size="small" :disabled="sentWindowDisabled"
+              v-model="fSentFrom" date-format="yy-mm-dd" show-time hour-format="24" show-icon placeholder="Sent from"
+              class="w-52" size="small" :disabled="sentWindowDisabled"
             />
             <DatePicker
-              v-model="fSentTo" date-format="yy-mm-dd" show-icon placeholder="Sent to"
-              class="w-40" size="small" :disabled="sentWindowDisabled"
+              v-model="fSentTo" date-format="yy-mm-dd" show-time hour-format="24" show-icon placeholder="Sent to"
+              class="w-52" size="small" :disabled="sentWindowDisabled"
             />
             <Select v-model="fLastStatus" :options="lastStatusOptions" option-label="label" option-value="value" placeholder="Any last status" class="w-44" size="small" />
           </div>

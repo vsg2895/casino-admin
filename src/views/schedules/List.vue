@@ -208,9 +208,22 @@ function cadenceLabel(s: EmailSchedule): string {
     // due reads as though it still will.
     return s.once_completed ? `Sent ${when}` : `Once on ${when}`
   }
-  if (s.frequency === 'weekly') return `Every ${weekdays[s.day_of_week ?? 0]} at ${s.time}`
-  if (s.frequency === 'monthly') return `Monthly on day ${s.day_of_month ?? 1} at ${s.time}`
-  return `Every day at ${s.time}`
+  /*
+   * "server time", said out loud on every recurring cadence.
+   *
+   * `time` is matched against the server clock (`app.timezone`, UTC today) by
+   * the dispatcher, while `Last run` two columns over is an instant rendered in
+   * the operator's own zone. So a campaign set to 19:15 last ran at "23:15" for
+   * an operator in Asia/Yerevan, and the row reads as a contradiction until
+   * somebody explains that the two columns are in different zones.
+   *
+   * The zone is not named because the panel is never told it — it is server
+   * configuration, and guessing it in the UI would be a label that silently
+   * starts lying the day it changes.
+   */
+  if (s.frequency === 'weekly') return `Every ${weekdays[s.day_of_week ?? 0]} at ${s.time} server time`
+  if (s.frequency === 'monthly') return `Monthly on day ${s.day_of_month ?? 1} at ${s.time} server time`
+  return `Every day at ${s.time} server time`
 }
 
 /** "VIP, Black Friday" — or the whole list, which is what no tags means. */

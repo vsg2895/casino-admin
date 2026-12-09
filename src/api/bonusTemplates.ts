@@ -9,6 +9,7 @@ import type {
   BonusTemplateSendStatus,
   BonusTemplateSenderDefaults,
   PreviewBonusTemplatePayload,
+  SendTestBonusTemplatePayload,
   UpsertBonusTemplatePayload,
 } from '@shared/types/bonusTemplate'
 
@@ -138,6 +139,12 @@ export function previewBonusTemplate(
   return client.post<{ html: string }>(path, payload).then((r) => r.data)
 }
 
+/** 200 sent · 502 the provider refused it · 422 nothing was sent. */
+export interface BonusTemplateTestResult {
+  ok: boolean
+  message: string
+}
+
 /**
  * Send one test of the SAVED campaign through the transport the real send uses,
  * so a success here proves that path.
@@ -150,9 +157,25 @@ export function sendTestBonusTemplate(
   id: number,
   to: string,
   name?: string,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<BonusTemplateTestResult> {
   return client
-    .post<{ ok: boolean; message: string }>(`/admin/bonus-templates/${id}/test`, { to, name })
+    .post<BonusTemplateTestResult>(`/admin/bonus-templates/${id}/test`, { to, name })
+    .then((r) => r.data)
+}
+
+/**
+ * Send one test of a campaign that has NOT been saved — the create screen.
+ *
+ * A separate function rather than an optional id on the one above, because
+ * unlike `previewBonusTemplate` the two calls do not share a payload: the saved
+ * endpoint reads the stored row and needs only an address, while this one
+ * carries the whole draft. Same transport, same silence in the send log.
+ */
+export function sendTestBonusTemplateDraft(
+  payload: SendTestBonusTemplatePayload,
+): Promise<BonusTemplateTestResult> {
+  return client
+    .post<BonusTemplateTestResult>('/admin/bonus-templates/test', payload)
     .then((r) => r.data)
 }
 

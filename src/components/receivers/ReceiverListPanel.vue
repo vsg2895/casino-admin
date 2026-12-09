@@ -44,7 +44,7 @@ import Dialog from 'primevue/dialog'
 import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
-import { asLocalDate, browserTimezone } from '@/utils/dayFilters'
+import { asLocalDateTime, browserTimezone } from '@/utils/dayFilters'
 import type { ReceiverListApi, ReceiverListFilters, ReceiverSentFilter, ReceiverSources } from '@/api/receiverLists'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
@@ -185,8 +185,10 @@ function activeFilters(): Filters {
   // Dropped when "Never sent" is selected: those rows have no last-sent date, so
   // sending a range would return nothing and read as a broken filter.
   if (!dateRangeDisabled.value) {
-    if (sentFrom.value) f.last_sent_from = asLocalDate(sentFrom.value) ?? undefined
-    if (sentTo.value) f.last_sent_to = asLocalDate(sentTo.value) ?? undefined
+    // Date AND time: these lists are mailed repeatedly, so "sent on the 9th"
+    // is most of the list and "sent in the 23:15 run" is the real question.
+    if (sentFrom.value) f.last_sent_from = asLocalDateTime(sentFrom.value) ?? undefined
+    if (sentTo.value) f.last_sent_to = asLocalDateTime(sentTo.value) ?? undefined
   }
 
   // Always sent, so the listing and its count endpoint resolve the same window.
@@ -440,22 +442,26 @@ onMounted(async () => {
       <DatePicker
         v-model="sentFrom"
         date-format="yy-mm-dd"
+        show-time
+        hour-format="24"
         show-icon
         show-button-bar
         :disabled="dateRangeDisabled"
         :max-date="sentTo ?? undefined"
         placeholder="Last sent from"
-        class="w-48"
+        class="w-56"
       />
       <DatePicker
         v-model="sentTo"
         date-format="yy-mm-dd"
+        show-time
+        hour-format="24"
         show-icon
         show-button-bar
         :disabled="dateRangeDisabled"
         :min-date="sentFrom ?? undefined"
         placeholder="Last sent to"
-        class="w-48"
+        class="w-56"
       />
       <Button label="Apply" icon="pi pi-filter" :loading="loading" @click="applyFilters" />
       <Button label="Clear" icon="pi pi-filter-slash" text severity="secondary" @click="clearFilters" />

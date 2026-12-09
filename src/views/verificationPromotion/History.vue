@@ -78,6 +78,15 @@ const status = ref<VerificationPromotionSendStatus | null>(null)
 const sentFrom = ref('')
 const sentTo = ref('')
 
+/**
+ * The zone the Sent window is read in — the browser's, which is also the zone
+ * the table's timestamps are rendered in. Shown on screen so the two are
+ * provably the same one: a schedule's configured run time is SERVER time, so
+ * "which 19:15?" is a real question whenever one of these rows is compared
+ * against the campaign that produced it.
+ */
+const filterZone = browserTimezone()
+
 const siteOptions = computed(() => [
   { label: 'All sites', value: null },
   ...sitesStore.sites.map((s) => ({ label: s.name, value: s.id as number | null })),
@@ -288,16 +297,20 @@ const removeHistoryRow = (id: number) => api.deleteVerificationPromotionHistory(
         class="w-44"
         placeholder="All outcomes"
       />
-      <!-- Native date inputs rather than a PrimeVue DatePicker: they emit exactly
-           the YYYY-MM-DD the API expects, with no parsing or locale round-trip in
-           between. `max`/`min` cross-bind the two so the range cannot be inverted
-           into a query that can never match. -->
+      <!-- Native datetime inputs rather than a PrimeVue DatePicker: they emit
+           exactly the `YYYY-MM-DDTHH:mm` the API expects, with no parsing or
+           locale round-trip in between. The time matters — a busy list sends
+           many times a day, so a whole day narrows little — and the value goes
+           as typed, in the operator's own zone, which is where the server
+           places the boundary (App\Support\DayWindow). `max`/`min` cross-bind
+           the two so the range cannot be inverted into a query that can never
+           match. -->
       <div class="flex items-center gap-2">
         <label class="text-xs font-medium text-gray-500" for="vp-sent-from">Sent from</label>
         <input
           id="vp-sent-from"
           v-model="sentFrom"
-          type="date"
+          type="datetime-local"
           :max="sentTo || undefined"
           class="h-10 rounded-md border border-gray-300 px-3 text-sm"
         />
@@ -307,10 +320,11 @@ const removeHistoryRow = (id: number) => api.deleteVerificationPromotionHistory(
         <input
           id="vp-sent-to"
           v-model="sentTo"
-          type="date"
+          type="datetime-local"
           :min="sentFrom || undefined"
           class="h-10 rounded-md border border-gray-300 px-3 text-sm"
         />
+        <span class="text-[11px] text-gray-400">{{ filterZone }}</span>
       </div>
       <!-- Apply is the ONLY thing that commits the draft. Disabled while the
            inputs match what is already on screen, so it cannot fire a redundant

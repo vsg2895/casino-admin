@@ -29,6 +29,7 @@ import { listTwilioConfigs } from '@/api/twilioConfigs'
 import { listSmsTemplates } from '@/api/smsTemplates'
 import { segmentCount, segmentSummary } from '@/utils/smsSegments'
 import RecordCount from '@/components/RecordCount.vue'
+import { browserTimezone } from '@/utils/dayFilters'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import SmsHistory from '@/views/smsHistory/List.vue'
 import type { SmsTemplate } from '@shared/types/smsTemplate'
@@ -71,8 +72,16 @@ const sendableTotal = ref<number | null>(null)
 // ── Filters ───────────────────────────────────────────────────────────────────
 const search = ref('')
 const dateMode = ref<PhoneDateMode | null>(null)
+// `YYYY-MM-DDTHH:mm`, or blank. Local wall-clock, sent as typed with `tz`.
 const dateFrom = ref<string | null>(null)
 const dateTo = ref<string | null>(null)
+
+/**
+ * The zone those two are read in — shown beside them because this screen's
+ * filter does not only narrow a listing, it picks who receives an SMS. The
+ * send confirmation names the same zone back, from the server.
+ */
+const filterZone = browserTimezone()
 // Tri-state: '' = all, 'false' = subscribed only, 'true' = opted out only.
 const optedOut = ref<'' | 'true' | 'false'>('')
 const sortBy = ref<'created_at' | 'phone' | 'opted_out'>('created_at')
@@ -122,6 +131,18 @@ function audienceFilters(): Record<string, string | number> {
   if (dateMode.value !== null) params.mode = dateMode.value
   if (dateFrom.value) params.date_from = dateFrom.value
   if (needsDateTo.value && dateTo.value) params.date_to = dateTo.value
+
+  /*
+   * The zone the typed dates are read in.
+   *
+   * Sent on every request that uses this builder — listing, count, export,
+   * preview and the send itself — because the preview's number has to be the
+   * send's number, and a window resolved in two different zones would be two
+   * different audiences. The server applies it to the typed modes (on /
+   * before / after / range) and ignores it for the relative ones, which stay
+   * on the server clock.
+   */
+  params.tz = browserTimezone()
 
   return params
 }
@@ -669,19 +690,23 @@ onMounted(async () => {
         <label class="mb-1 block text-xs font-medium text-gray-600">
           {{ dateMode === 'range' ? 'From' : 'Date' }}
         </label>
+        <!-- Date AND time: numbers arrive in imported batches, and "everything
+             after the 14:30 import" is the cut an operator actually wants.
+             Read in the browser's zone, which travels as `tz`. -->
         <input
           v-model="dateFrom"
-          type="date"
-          class="h-10 w-40 rounded-md border border-gray-300 px-3 text-sm"
+          type="datetime-local"
+          class="h-10 w-52 rounded-md border border-gray-300 px-3 text-sm"
         />
+        <p class="mt-1 text-[11px] text-gray-400">{{ filterZone }}</p>
       </div>
 
       <div v-if="needsDateTo">
         <label class="mb-1 block text-xs font-medium text-gray-600">To</label>
         <input
           v-model="dateTo"
-          type="date"
-          class="h-10 w-40 rounded-md border border-gray-300 px-3 text-sm"
+          type="datetime-local"
+          class="h-10 w-52 rounded-md border border-gray-300 px-3 text-sm"
         />
       </div>
 

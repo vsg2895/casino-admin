@@ -491,16 +491,43 @@ async function refreshFromBonus(): Promise<void> {
   }
 }
 
-// ── Send test ───────────────────────────────────────────────────────────────
+/*
+ * ── Send test ───────────────────────────────────────────────────────────────
+ *
+ * Available on the CREATE screen too, which is why there are two calls here.
+ * The difference is not cosmetic:
+ *
+ *  - A saved campaign is tested AS SAVED, from its frozen snapshot, because
+ *    that is what it will really send. Unsaved edits on screen are therefore
+ *    NOT in the test, and the dialog says so rather than letting the operator
+ *    conclude the editor is broken.
+ *  - A draft has nothing saved and no frozen copy, so the whole form is posted
+ *    and the bonus is read fresh — the same rule the preview pane follows.
+ *
+ * Neither writes a row to the send history. See the dialog for why.
+ */
 async function sendTest(): Promise<void> {
-  if (templateId.value === null || testEmail.value.trim() === '') return
+  if (testEmail.value.trim() === '' || form.site_id === null) return
   testSending.value = true
   try {
-    const res = await api.sendTestBonusTemplate(
-      templateId.value,
-      testEmail.value.trim(),
-      testName.value.trim() || undefined,
-    )
+    const res =
+      templateId.value === null
+        ? await api.sendTestBonusTemplateDraft({
+            to: testEmail.value.trim(),
+            name: testName.value.trim() || undefined,
+            site_id: form.site_id,
+            bonus_id: form.bonus_id,
+            subject: form.subject,
+            preheader: form.preheader,
+            from_name: form.from_name,
+            from_email: form.from_email,
+            body: form.body,
+          })
+        : await api.sendTestBonusTemplate(
+            templateId.value,
+            testEmail.value.trim(),
+            testName.value.trim() || undefined,
+          )
     toast.add({ severity: 'success', summary: 'Sent', detail: res.message, life: 6000 })
     showTest.value = false
     testEmail.value = ''
@@ -551,12 +578,15 @@ function err(field: string): string | undefined {
           text
           @click="router.push({ name: 'bonus-template-history', query: { template: templateId } })"
         />
+        <!-- Shown while creating too: a message is worth seeing in a real
+             inbox BEFORE it becomes a campaign in the list. Needs a brand,
+             which is what supplies the From address and the palette. -->
         <Button
-          v-if="!isNew"
           label="Send test"
           icon="pi pi-send"
           severity="secondary"
           outlined
+          :disabled="form.site_id === null"
           @click="showTest = true"
         />
         <Button
@@ -883,8 +913,18 @@ function err(field: string): string | undefined {
     <Dialog v-model:visible="showTest" modal header="Send test email" :style="{ width: '460px' }">
       <div class="space-y-3">
         <p class="text-sm text-gray-600">
-          Sends the <strong>saved</strong> campaign through the same SendGrid key the real send
-          uses, so a success here proves that path.
+          Sends through the same SendGrid key the real send uses, so a success here proves that
+          path.
+        </p>
+        <!-- Which version gets sent. The saved-vs-draft distinction is the one
+             thing an operator can misread here, in both directions. -->
+        <p v-if="isNew" class="text-sm text-gray-600">
+          The campaign is not saved yet, so this sends <strong>exactly what is on screen</strong>.
+          Nothing is created and nothing appears in the campaign list.
+        </p>
+        <p v-else class="text-sm text-gray-600">
+          This sends the <strong>saved</strong> campaign, from its frozen bonus — unsaved edits on
+          this screen are not included. Save first to test them.
         </p>
         <!-- The reason there is no history row, where someone would otherwise
              go looking for one. -->

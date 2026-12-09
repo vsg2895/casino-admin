@@ -60,9 +60,28 @@ const siteId = ref<number | null>(null)
 const audience = ref<ScheduleAudience | null>(null)
 const provider = ref<ScheduleProvider | null>(null)
 const status = ref<ScheduleSendStatus | null>(null)
+/*
+ * The window, as `datetime-local` values: `YYYY-MM-DDTHH:mm`, or blank.
+ *
+ * Date AND time, because a daily campaign's runs are minutes apart and "the
+ * 23:15 run" is what an operator is usually looking for — a whole day of a
+ * list that sends every day is not a useful narrowing.
+ *
+ * These are LOCAL wall-clock strings and are sent as typed, paired with `tz`.
+ * No conversion here on purpose: converting to UTC in the browser is what
+ * `dayFilters` exists to warn against, and the server places the boundary in
+ * `tz` itself (App\Support\DayWindow).
+ */
 const from = ref('')
 const to = ref('')
 const search = ref('')
+
+/**
+ * The zone the From/To values are read in — the browser's, which is also the
+ * zone `formatDateTime()` renders the Sent column in. Shown on screen so the
+ * two are provably the same one.
+ */
+const filterZone = browserTimezone()
 
 /**
  * The tag picker, with "No tags" first — the same control, wording and pseudo
@@ -292,11 +311,25 @@ onMounted(async () => {
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium text-gray-500">From</label>
-        <input v-model="from" type="date" class="h-10 rounded-md border border-gray-300 px-3 text-sm" />
+        <input
+          v-model="from"
+          type="datetime-local"
+          class="h-10 rounded-md border border-gray-300 px-3 text-sm"
+        />
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium text-gray-500">To</label>
-        <input v-model="to" type="date" class="h-10 rounded-md border border-gray-300 px-3 text-sm" />
+        <input
+          v-model="to"
+          type="datetime-local"
+          class="h-10 rounded-md border border-gray-300 px-3 text-sm"
+        />
+        <!-- The zone, named rather than implied. These rows are read against a
+             schedule whose configured time is SERVER time, so "which 19:15?"
+             is a real question and this is the answer to it. -->
+        <p class="mt-1 text-[11px] text-gray-400">
+          {{ filterZone }} — same as the Sent column
+        </p>
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium text-gray-500">Email starts with</label>
