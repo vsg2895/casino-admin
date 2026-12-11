@@ -9,6 +9,7 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import OptionalBlockLabel from '@/components/forms/OptionalBlockLabel.vue'
+import ImageUrlField from '@/components/forms/ImageUrlField.vue'
 import axios from 'axios'
 import * as api from '@/api/sitePromotionEmails'
 import * as sitesApi from '@/api/sites'
@@ -365,12 +366,12 @@ function err(field: string): string | undefined {
           <div class="space-y-3">
             <div>
               <OptionalBlockLabel label="Hero image URL (optional)" block="hero_image_url" v-model:hidden="form.hidden_blocks" remove-label="Remove image" />
-              <InputText v-model="form.hero_image_url" fluid placeholder="https://…/banner.jpeg" />
-              <img
-                v-if="form.hero_image_url"
-                :src="form.hero_image_url"
-                alt="Hero preview"
-                class="mt-2 max-h-28 w-full rounded-md border border-gray-200 object-cover"
+              <!-- Upload, or paste a URL. Uploading stores the file on our
+                   own disk and writes OUR link here — see ImageUrlField. -->
+              <ImageUrlField
+                v-model="form.hero_image_url"
+                placeholder="https://…/banner.jpeg (or upload)"
+                preview-class="mt-2 max-h-28 w-full rounded-md border border-gray-200 object-cover"
               />
               <p class="mt-1 text-xs text-gray-400">Every block here can be removed independently — cleared blocks are dropped from the email.</p>
               <p v-if="err('hero_image_url')" class="mt-1 text-xs text-red-600">{{ err('hero_image_url') }}</p>

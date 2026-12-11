@@ -20,12 +20,12 @@
  */
 import { ref, computed, onMounted } from 'vue'
 import InputText from 'primevue/inputtext'
+import ImageUrlField from '@/components/forms/ImageUrlField.vue'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/verificationPromotion'
-import { uploadImage } from '@/api/uploads'
 import type { VerificationPromotionOverride } from '@/api/verificationPromotion'
 
 const toast = useToast()
@@ -34,7 +34,6 @@ const rows = ref<VerificationPromotionOverride[]>([])
 const labels = ref<string[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const uploading = ref(false)
 const selectedId = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
 
@@ -74,22 +73,6 @@ async function load(): Promise<void> {
     toast.add({ severity: 'error', summary: 'Could not load per-site overrides', life: 4000 })
   } finally {
     loading.value = false
-  }
-}
-
-async function onImagePick(e: Event): Promise<void> {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file || !current.value) return
-  uploading.value = true
-  try {
-    const { url } = await uploadImage(file, 'banner')
-    current.value.hero_image_url = url
-    toast.add({ severity: 'success', summary: 'Image uploaded — save to apply', life: 2500 })
-  } catch {
-    toast.add({ severity: 'error', summary: 'Upload failed', life: 4000 })
-  } finally {
-    uploading.value = false
-    ;(e.target as HTMLInputElement).value = ''
   }
 }
 
@@ -189,18 +172,10 @@ const draft = computed(() => current.value!)
     <template v-if="current">
       <div class="mb-4">
         <label class="mb-1 block text-xs font-medium text-gray-600">Banner image</label>
-        <div class="flex flex-wrap items-center gap-2">
-          <InputText v-model="draft.hero_image_url" fluid class="min-w-0 flex-1" placeholder="https://… (or upload)" />
-          <label class="inline-flex min-h-10 cursor-pointer items-center rounded-md border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
-            {{ uploading ? 'Uploading…' : 'Upload' }}
-            <input type="file" accept="image/*" class="hidden" :disabled="uploading" @change="onImagePick" />
-          </label>
-        </div>
+        <!-- The same control the two template editors use, so "upload" means
+             one thing on all three screens. -->
+        <ImageUrlField v-model="draft.hero_image_url" />
         <p v-if="err('hero_image_url')" class="mt-1 text-xs text-red-600">{{ err('hero_image_url') }}</p>
-        <img
-          v-if="draft.hero_image_url" :src="draft.hero_image_url" alt=""
-          class="mt-2 max-h-32 rounded border border-gray-200 object-contain"
-        />
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">

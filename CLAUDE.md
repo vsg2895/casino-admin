@@ -147,6 +147,14 @@ cd admin && npm run build           # 3. verify
   a stat tile, "delete N filtered") must show the count itself, never the pager's estimate.
 - Queued work (imports) exposes a status endpoint — poll `…/imports/{import}` until
   `finished_at` and show real progress rather than a spinner.
+- **An email template's artwork is a URL field with an UPLOAD beside it** —
+  `components/forms/ImageUrlField.vue`, on the two promotion editors and the
+  per-site override panel. Uploading posts to `/admin/uploads` (`type=banner`,
+  WebP at 1600px, 5 MB ceiling) and writes the returned **absolute** URL back
+  into the field, so the mail points at a host we control; pasting somebody
+  else's URL still works and the field says which of the two it is holding.
+  It is not `ImageDropzone`: that one v-models a stored PATH, and an inbox
+  cannot resolve `uploads/banner/x.webp`.
 - **Every destructive action confirms through `components/ConfirmDeleteDialog.vue`.**
   Never `window.confirm()`: it renders its buttons in the OS language (an English panel
   asking over "Отменить / OK"), blocks the page so nothing can show progress, and cannot

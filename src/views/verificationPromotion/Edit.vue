@@ -23,6 +23,7 @@ import Button from 'primevue/button'
 import SiteOverrides from '@/components/verificationPromotion/SiteOverrides.vue'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
+import ImageUrlField from '@/components/forms/ImageUrlField.vue'
 import { useToast } from 'primevue/usetoast'
 import OptionalBlockLabel from '@/components/forms/OptionalBlockLabel.vue'
 import axios from 'axios'
@@ -664,7 +665,9 @@ function err(field: string): string | undefined {
                 block="hero_image_url"
                 v-model:hidden="form.hidden_blocks"
               />
-              <InputText v-model="form.hero_image_url" fluid placeholder="https://…" />
+              <!-- Upload, or paste a URL. Uploading stores the file on our
+                   own disk and writes OUR link here — see ImageUrlField. -->
+              <ImageUrlField v-model="form.hero_image_url" placeholder="https://… (or upload)" />
               <p class="mt-1 text-xs text-gray-400">
                 Recommended <strong>600×300</strong>. The banner sits below the heading, so the message still
                 reads when a client blocks images.
