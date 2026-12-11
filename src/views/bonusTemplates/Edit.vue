@@ -46,6 +46,8 @@ import type {
   BonusTemplate,
   BonusTemplateAudience,
   BonusTemplateBonusOption,
+  BonusTemplateMessage,
+  BonusTemplateOfferTerm,
   BonusTemplateScope,
   UpsertBonusTemplatePayload,
 } from '@shared/types/bonusTemplate'
@@ -125,11 +127,25 @@ const form = reactive<{
   name: string
   site_id: number | null
   bonus_id: number | null
-  subject: string
-  preheader: string
   from_name: string
   from_email: string
-  body: string
+  /*
+   * The message, block by block — the same structure the post-verification
+   * promotion has. Each one empty means the block is simply not drawn, so the
+   * copy is the only state to keep true; there is no visibility flag beside it.
+   */
+  subject: string
+  preheader: string
+  eyebrow_text: string
+  heading: string
+  intro_text: string
+  hero_image_url: string
+  hero_url: string
+  cta_button_text: string
+  cta_button_url: string
+  highlight_text: string
+  offer_terms: BonusTemplateOfferTerm[]
+  secondary_text: string
   audience: BonusTemplateAudience
   recipient_scope: BonusTemplateScope
   recipient_site_ids: number[]
@@ -139,17 +155,65 @@ const form = reactive<{
   name: '',
   site_id: null,
   bonus_id: null,
-  subject: '',
-  preheader: '',
   from_name: '',
   from_email: '',
-  body: '',
+  subject: '',
+  preheader: '',
+  eyebrow_text: '',
+  heading: '',
+  intro_text: '',
+  hero_image_url: '',
+  hero_url: '',
+  cta_button_text: '',
+  cta_button_url: '',
+  highlight_text: '',
+  offer_terms: [],
+  secondary_text: '',
   audience: 'newsletter',
   recipient_scope: 'all_sites',
   recipient_site_ids: [],
   delay_days: 3,
   include_existing: false,
 })
+
+/** Empty is "no block", and the API wants that as null rather than "". */
+function orNull(value: string): string | null {
+  return value.trim() === '' ? null : value.trim()
+}
+
+/** The message blocks, as the save and the preview both post them. */
+function messagePayload(): Partial<BonusTemplateMessage> {
+  return {
+    subject: form.subject.trim(),
+    preheader: orNull(form.preheader),
+    eyebrow_text: orNull(form.eyebrow_text),
+    heading: orNull(form.heading),
+    // Trimmed at the ends only — the line breaks inside are the paragraphs.
+    intro_text: orNull(form.intro_text),
+    hero_image_url: orNull(form.hero_image_url),
+    hero_url: orNull(form.hero_url),
+    cta_button_text: orNull(form.cta_button_text),
+    cta_button_url: orNull(form.cta_button_url),
+    highlight_text: orNull(form.highlight_text),
+    // A half-filled row is dropped rather than sent: the server would reject
+    // it, and the operator who left it blank meant to leave it out.
+    offer_terms: form.offer_terms
+      .map((t) => ({ label: t.label.trim(), value: t.value.trim() }))
+      .filter((t) => t.label !== '' && t.value !== ''),
+    secondary_text: orNull(form.secondary_text),
+  }
+}
+
+function addOfferTerm(): void {
+  if (form.offer_terms.length < MAX_OFFER_TERMS) form.offer_terms.push({ label: '', value: '' })
+}
+
+function removeOfferTerm(index: number): void {
+  form.offer_terms.splice(index, 1)
+}
+
+/** The ticket is a row of columns in a 600px email, not a table. */
+const MAX_OFFER_TERMS = 6
 
 const audienceOptions: { label: string; value: BonusTemplateAudience; hint: string }[] = [
   { label: 'Newsletter subscribers', value: 'newsletter', hint: 'People who confirmed a newsletter signup.' },
@@ -166,13 +230,57 @@ const siteOptions = computed(() =>
   sitesStore.sites.map((s) => ({ label: s.name, value: s.id as number })),
 )
 
-const bonusOptions = computed(() => [
-  { label: 'No bonus — write the offer by hand', value: null as number | null },
-  ...bonuses.value.map((b) => ({
-    label: b.bonus_category ? `${b.title} — ${b.bonus_category.name}` : b.title,
-    value: b.id as number | null,
-  })),
+/**
+ * One row of the bonus picker.
+ *
+ * The three parts are kept apart so the dropdown can render them apart — but
+ * `label` still concatenates them, because PrimeVue's filter searches the
+ * option LABEL and nothing else. The casino belongs in that string: bonus
+ * titles repeat across brands ("Daily Cashback" exists on half of them), so
+ * the casino is usually how an operator knows which offer they mean.
+ */
+interface BonusOptionRow {
+  label: string
+  value: number | null
+  title: string
+  casino: string | null
+  category: string | null
+}
+
+const bonusOptions = computed<BonusOptionRow[]>(() => [
+  {
+    label: 'No bonus — write the offer by hand',
+    value: null,
+    title: 'No bonus — write the offer by hand',
+    casino: null,
+    category: null,
+  },
+  ...bonuses.value.map((b): BonusOptionRow => {
+    const casino = b.casino?.name ?? null
+    const category = b.bonus_category?.name ?? null
+
+    return {
+      label: [b.title, casino, category].filter((part) => part !== null).join(' — '),
+      value: b.id as number | null,
+      title: b.title,
+      casino,
+      category,
+    }
+  }),
 ])
+
+/**
+ * The row behind the current value, for the collapsed field.
+ *
+ * `null` deliberately resolves to nothing rather than to the "No bonus" row:
+ * PrimeVue treats an empty model as unselected and shows the placeholder, and
+ * the field should keep saying that.
+ */
+const pickedOption = computed<BonusOptionRow | null>(() =>
+  form.bonus_id === null
+    ? null
+    : (bonusOptions.value.find((o) => o.value === form.bonus_id) ?? null),
+)
 
 /** The offer currently picked, for the field table under the picker. */
 const pickedBonus = computed(
@@ -203,9 +311,27 @@ const snapshotRows = computed<{ label: string; placeholder: string; value: strin
     { label: 'Min deposit', placeholder: PH.bonusMinDeposit, value: from('min_deposit', live?.min_deposit) },
     { label: 'Max cashout', placeholder: PH.bonusMaxCashout, value: from('max_cashout', live?.max_cashout) },
     { label: 'Expires', placeholder: PH.bonusExpiry, value: from('expires_at', live?.expires_at) },
-    { label: 'Offer link', placeholder: PH.bonusUrl, value: from('affiliate_url', live?.affiliate_url) },
+    // Named for what it is: the CASINO's link, resolved for this brand —
+    // not the offer's own affiliate_url. See BonusSnapshot::linkFor().
+    { label: 'Casino link', placeholder: PH.bonusUrl, value: from('affiliate_url', live?.affiliate_url) },
   ]
 })
+
+/**
+ * A saved campaign whose brand has been changed but not saved yet.
+ *
+ * The table above shows the FROZEN snapshot, so it still holds the old
+ * brand's offer link; saving re-points it. Said out loud, because a link
+ * that changes on save without a word is how an operator stops trusting the
+ * table.
+ */
+const brandMoveRelinks = computed(
+  () =>
+    !isNew.value &&
+    form.bonus_id !== null &&
+    stored.value !== null &&
+    form.site_id !== stored.value.site_id,
+)
 
 /** An empty field renders as an empty string — never filler. Say so. */
 const emptySnapshotFields = computed(() =>
@@ -235,11 +361,7 @@ const scheduleSentence = computed(() => {
 
 onMounted(async () => {
   try {
-    const [, bonusList] = await Promise.all([
-      sitesStore.fetchSites(),
-      api.listBonusTemplateBonuses(),
-    ])
-    bonuses.value = bonusList
+    await sitesStore.fetchSites()
 
     if (templateId.value !== null) {
       await load(templateId.value)
@@ -249,7 +371,8 @@ onMounted(async () => {
       await prefillSender()
     }
 
-    await refreshPreview()
+    // After the brand is known, never before: it decides each row's link.
+    await Promise.all([loadBonusOptions(), refreshPreview()])
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load the campaign.', life: 5000 })
   } finally {
@@ -264,11 +387,21 @@ async function load(id: number): Promise<void> {
     name: t.name,
     site_id: t.site_id,
     bonus_id: t.bonus_id,
-    subject: t.subject,
-    preheader: t.preheader ?? '',
     from_name: t.from_name,
     from_email: t.from_email,
-    body: t.body ?? '',
+    subject: t.subject,
+    preheader: t.preheader ?? '',
+    eyebrow_text: t.eyebrow_text ?? '',
+    heading: t.heading ?? '',
+    intro_text: t.intro_text ?? '',
+    hero_image_url: t.hero_image_url ?? '',
+    hero_url: t.hero_url ?? '',
+    cta_button_text: t.cta_button_text ?? '',
+    cta_button_url: t.cta_button_url ?? '',
+    highlight_text: t.highlight_text ?? '',
+    // Fresh objects, for the same reason recipient_site_ids is copied below.
+    offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
+    secondary_text: t.secondary_text ?? '',
     audience: t.audience,
     recipient_scope: t.recipient_scope,
     // Fresh array: the form must never share a reference with the loaded
@@ -300,10 +433,54 @@ async function prefillSender(): Promise<void> {
 
 // Changing the brand on a NEW campaign re-offers that brand's sender. On a
 // saved one it does not: those fields have been deliberately set.
+/**
+ * The picker's rows, for the brand currently chosen.
+ *
+ * The brand is a parameter, not a filter: every bonus stays listed, but its
+ * `affiliate_url` is the CASINO's link for that brand — this site's
+ * `casino_site` override first, then the casino's own. Fetching it once
+ * without the brand would show, and then save, a link the campaign does not
+ * send.
+ */
+async function loadBonusOptions(): Promise<void> {
+  bonuses.value = await api.listBonusTemplateBonuses(undefined, form.site_id)
+}
+
+/**
+ * The banner follows the bonus.
+ *
+ * Picking a bonus drops that bonus's own artwork into the banner field —
+ * which is what an offer email is for, and what nobody remembers to do by
+ * hand. An image the OPERATOR typed is left alone: only an empty field, or
+ * the previous bonus's banner still sitting there, is replaced.
+ */
+watch(
+  () => form.bonus_id,
+  (next, previous) => {
+    if (loading.value) return
+
+    const current = form.hero_image_url.trim()
+    const previousBanner = bonuses.value.find((b) => b.id === previous)?.banner_image_url ?? ''
+
+    if (current !== '' && current !== previousBanner) return
+
+    form.hero_image_url = bonuses.value.find((b) => b.id === next)?.banner_image_url ?? ''
+  },
+)
+
+/** The chosen bonus's artwork, when it has some and the field is not it. */
+const bonusBanner = computed(() => pickedBonus.value?.banner_image_url ?? '')
+
+const bannerDiffersFromBonus = computed(
+  () => bonusBanner.value !== '' && form.hero_image_url.trim() !== bonusBanner.value,
+)
+
 watch(
   () => form.site_id,
   async () => {
     if (isNew.value) await prefillSender()
+    // Skipped while mounting: onMounted fetches once the brand is settled.
+    if (! loading.value) await loadBonusOptions()
   },
 )
 
@@ -312,11 +489,9 @@ function toPayload(): UpsertBonusTemplatePayload {
     name: form.name.trim(),
     site_id: form.site_id ?? undefined,
     bonus_id: form.bonus_id,
-    subject: form.subject.trim(),
-    preheader: form.preheader.trim() === '' ? null : form.preheader.trim(),
     from_name: form.from_name.trim(),
     from_email: form.from_email.trim(),
-    body: form.body.trim() === '' ? null : form.body,
+    ...messagePayload(),
     audience: form.audience,
     recipient_scope: form.recipient_scope,
     delay_days: form.delay_days,
@@ -349,11 +524,9 @@ async function refreshPreview(): Promise<void> {
       {
         site_id: form.site_id,
         bonus_id: form.bonus_id,
-        subject: form.subject,
-        preheader: form.preheader,
         from_name: form.from_name,
         from_email: form.from_email,
-        body: form.body,
+        ...messagePayload(),
       },
       templateId.value,
     )
@@ -517,11 +690,9 @@ async function sendTest(): Promise<void> {
             name: testName.value.trim() || undefined,
             site_id: form.site_id,
             bonus_id: form.bonus_id,
-            subject: form.subject,
-            preheader: form.preheader,
             from_name: form.from_name,
-            from_email: form.from_email,
-            body: form.body,
+            from_email: form.from_email.trim(),
+            ...messagePayload(),
           })
         : await api.sendTestBonusTemplate(
             templateId.value,
@@ -785,6 +956,9 @@ function err(field: string): string | undefined {
           </p>
           <div class="space-y-3">
             <div>
+              <!-- Rendered in two lines rather than one long label: the
+                   casino is what identifies the offer, and a run-on
+                   "Title — Casino — Type" reads as one name. -->
               <Select
                 v-model="form.bonus_id"
                 :options="bonusOptions"
@@ -792,8 +966,43 @@ function err(field: string): string | undefined {
                 option-value="value"
                 fluid
                 filter
+                filter-placeholder="Search by bonus or casino"
                 placeholder="Choose a bonus"
-              />
+              >
+                <template #value="slot">
+                  <span v-if="pickedOption === null" class="text-gray-400">
+                    {{ slot.placeholder }}
+                  </span>
+                  <span v-else class="flex min-w-0 items-center gap-2">
+                    <span class="truncate text-gray-800">{{ pickedOption.title }}</span>
+                    <span
+                      v-if="pickedOption.casino"
+                      class="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700"
+                    >
+                      {{ pickedOption.casino }}
+                    </span>
+                    <span v-if="pickedOption.category" class="shrink-0 text-xs text-gray-500">
+                      {{ pickedOption.category }}
+                    </span>
+                  </span>
+                </template>
+
+                <template #option="{ option }: { option: BonusOptionRow }">
+                  <div class="min-w-0">
+                    <div class="truncate text-sm text-gray-800">{{ option.title }}</div>
+                    <div
+                      v-if="option.casino !== null || option.category !== null"
+                      class="mt-0.5 flex items-center gap-1.5 text-xs"
+                    >
+                      <span v-if="option.casino" class="font-medium text-indigo-600">
+                        {{ option.casino }}
+                      </span>
+                      <span v-if="option.casino && option.category" class="text-gray-300">·</span>
+                      <span v-if="option.category" class="text-gray-500">{{ option.category }}</span>
+                    </div>
+                  </div>
+                </template>
+              </Select>
               <p v-if="err('bonus_id')" class="mt-1 text-xs text-red-600">{{ err('bonus_id') }}</p>
             </div>
 
@@ -819,6 +1028,11 @@ function err(field: string): string | undefined {
                 </tbody>
               </table>
             </div>
+            <p v-if="brandMoveRelinks" class="text-xs text-amber-700">
+              The offer link belongs to the brand. Saving re-points it at
+              <strong>{{ brandName }}</strong>'s affiliate URL for this casino; everything else
+              above stays frozen.
+            </p>
             <p v-if="form.bonus_id !== null && emptySnapshotFields.length > 0" class="text-xs text-gray-500">
               Empty fields render as nothing at all — no placeholder text and no “N/A”. Avoid
               using {{ emptySnapshotFields.join(', ') }} in the copy, or fill them in on the offer.
@@ -826,15 +1040,18 @@ function err(field: string): string | undefined {
           </div>
         </section>
 
-        <!-- Message -->
+        <!-- ── Subject & preview ── -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h3 class="mb-3 text-sm font-semibold text-gray-800">Message</h3>
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">Subject &amp; preview</h3>
+          <!-- Said once, above the first field that takes one, rather than
+               repeated under each of the nine blocks below. -->
+          <p class="mb-3 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
+            Placeholders: <code class="font-mono">{{ GENERAL_PLACEHOLDERS }}</code
+            >. Bonus fields: <code class="font-mono">{{ BONUS_PLACEHOLDERS }}</code
+            >. Intro and closing text also support <code class="font-mono">**bold**</code>.
+            <span class="mt-1 block">Leave a field empty and its block is left out of the email.</span>
+          </p>
           <div class="space-y-3">
-            <p class="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
-              Placeholders: <code class="font-mono">{{ GENERAL_PLACEHOLDERS }}</code
-              >. Bonus fields: <code class="font-mono">{{ BONUS_PLACEHOLDERS }}</code
-              >. The body also supports <code class="font-mono">**bold**</code>.
-            </p>
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">Subject</label>
               <InputText v-model="form.subject" fluid />
@@ -846,13 +1063,142 @@ function err(field: string): string | undefined {
               <p class="mt-1 text-xs text-gray-400">Hidden snippet shown next to the subject in the inbox.</p>
               <p v-if="err('preheader')" class="mt-1 text-xs text-red-600">{{ err('preheader') }}</p>
             </div>
+          </div>
+        </section>
+
+        <!-- ── Body ── -->
+        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">Body</h3>
+          <p class="mb-3 text-xs text-gray-400">
+            Heading and intro are rendered <strong>above</strong> the banner, so the message still
+            reads when a mail client blocks images. The closing text sits under the offer.
+          </p>
+          <div class="space-y-3">
             <div>
-              <label class="mb-1 block text-xs font-medium text-gray-600">Body</label>
-              <Textarea v-model="form.body" rows="10" auto-resize fluid />
-              <p v-if="err('body')" class="mt-1 text-xs text-red-600">{{ err('body') }}</p>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Eyebrow label</label>
+              <InputText v-model="form.eyebrow_text" fluid placeholder="Exclusive subscriber offer" />
+              <p class="mt-1 text-xs text-gray-400">Small uppercase line above the heading.</p>
+              <p v-if="err('eyebrow_text')" class="mt-1 text-xs text-red-600">{{ err('eyebrow_text') }}</p>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Heading</label>
+              <InputText v-model="form.heading" fluid placeholder="Your {{bonus_title}} is waiting" />
+              <p v-if="err('heading')" class="mt-1 text-xs text-red-600">{{ err('heading') }}</p>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Intro text</label>
+              <Textarea v-model="form.intro_text" rows="5" auto-resize fluid />
+              <p v-if="err('intro_text')" class="mt-1 text-xs text-red-600">{{ err('intro_text') }}</p>
               <p v-else class="mt-1 text-xs text-gray-400">
                 HTML is escaped, so paste plain text. Line breaks are kept.
               </p>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Closing text</label>
+              <Textarea v-model="form.secondary_text" rows="3" auto-resize fluid />
+              <p class="mt-1 text-xs text-gray-400">Reassurance or fine print, after the offer.</p>
+              <p v-if="err('secondary_text')" class="mt-1 text-xs text-red-600">{{ err('secondary_text') }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Banner & buttons ── -->
+        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">Banner &amp; button</h3>
+          <p class="mb-3 text-xs text-gray-400">
+            Choosing a bonus fills the banner with that bonus's own image. Type over it for a
+            different one.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Banner image URL</label>
+              <InputText v-model="form.hero_image_url" fluid placeholder="https://…" />
+              <p v-if="err('hero_image_url')" class="mt-1 text-xs text-red-600">{{ err('hero_image_url') }}</p>
+              <p v-else class="mt-1 text-xs text-gray-400">
+                Recommended <strong>600×300</strong>. Empty leaves the banner out entirely.
+              </p>
+              <!-- The image itself, because a URL is not something anybody can
+                   check by reading it. -->
+              <img
+                v-if="form.hero_image_url.trim() !== ''"
+                :src="form.hero_image_url"
+                alt=""
+                class="mt-2 w-full rounded-lg border border-gray-200 object-cover"
+              />
+              <Button
+                v-if="bannerDiffersFromBonus"
+                label="Use this bonus's banner"
+                icon="pi pi-image"
+                size="small"
+                text
+                class="mt-1"
+                @click="form.hero_image_url = bonusBanner"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Banner link</label>
+              <InputText v-model="form.hero_url" fluid placeholder="https://example.com/offer" />
+              <p class="mt-1 text-xs text-gray-400">
+                Empty sends the banner to the casino link above — which is almost always right.
+              </p>
+              <p v-if="err('hero_url')" class="mt-1 text-xs text-red-600">{{ err('hero_url') }}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Button text</label>
+                <InputText v-model="form.cta_button_text" fluid placeholder="Claim {{bonus_amount}}" />
+                <p class="mt-1 text-xs text-gray-400">Empty hides the button.</p>
+                <p v-if="err('cta_button_text')" class="mt-1 text-xs text-red-600">{{ err('cta_button_text') }}</p>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Button link</label>
+                <InputText v-model="form.cta_button_url" fluid placeholder="https://example.com/offer" />
+                <p class="mt-1 text-xs text-gray-400">Empty uses the casino link.</p>
+                <p v-if="err('cta_button_url')" class="mt-1 text-xs text-red-600">{{ err('cta_button_url') }}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Offer ticket ── -->
+        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">Offer ticket</h3>
+          <p class="mb-3 text-xs text-gray-400">
+            The boxed callout under the banner: the bonus amount over the terms somebody checks
+            before clicking. Leave both empty to hide the box.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Bonus amount</label>
+              <InputText v-model="form.highlight_text" fluid placeholder="{{bonus_amount}}" />
+              <p class="mt-1 text-xs text-gray-400">
+                The big line at the top of the ticket. <code class="font-mono">{{ PH.bonusAmount }}</code>
+                fills it from the bonus.
+              </p>
+              <p v-if="err('highlight_text')" class="mt-1 text-xs text-red-600">{{ err('highlight_text') }}</p>
+            </div>
+            <div>
+              <div class="mb-1 flex items-center justify-between">
+                <label class="block text-xs font-medium text-gray-600">Ticket terms (columns)</label>
+                <Button
+                  label="Add term"
+                  icon="pi pi-plus"
+                  size="small"
+                  text
+                  :disabled="form.offer_terms.length >= MAX_OFFER_TERMS"
+                  @click="addOfferTerm"
+                />
+              </div>
+              <p v-if="form.offer_terms.length === 0" class="text-xs text-gray-400">
+                No terms. Add up to {{ MAX_OFFER_TERMS }}, e.g. Wagering / {{ PH.bonusWagering }},
+                Min deposit / {{ PH.bonusMinDeposit }}, Ends / {{ PH.bonusExpiry }}.
+              </p>
+              <div v-for="(term, i) in form.offer_terms" :key="i" class="mb-2 flex items-center gap-2">
+                <InputText v-model="term.label" class="w-2/5" placeholder="Label (e.g. Wagering)" />
+                <InputText v-model="term.value" class="flex-1" placeholder="Value (e.g. 40x)" />
+                <Button icon="pi pi-trash" size="small" text severity="danger" @click="removeOfferTerm(i)" />
+              </div>
+              <p v-if="err('offer_terms')" class="mt-1 text-xs text-red-600">{{ err('offer_terms') }}</p>
             </div>
           </div>
         </section>

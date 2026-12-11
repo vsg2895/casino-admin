@@ -13,6 +13,11 @@ interface NavItem {
   icon: string
 }
 
+/** Sorted the way an operator reads a menu: by label, A→Z, case-ignored. */
+function byLabel<T extends { label: string }>(entries: T[]): T[] {
+  return [...entries].sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
+}
+
 /**
  * A collapsible group of nav items.
  *
@@ -154,6 +159,26 @@ const navGroups: NavGroup[] = [
   },
 ]
 
+/**
+ * The menu, in ONE alphabetical order.
+ *
+ * Groups used to render as a block above the flat items, which meant the
+ * alphabet restarted halfway down and "Email Providers" sat nowhere near
+ * "Email History". A single sorted list is the only arrangement where a
+ * label's position can be guessed from its first letter, so groups and links
+ * are interleaved and each group's children are sorted the same way.
+ */
+type NavEntry = { kind: 'group'; group: NavGroup } | { kind: 'link'; item: NavItem }
+
+const navEntries: NavEntry[] = byLabel([
+  ...navGroups.map((group): NavEntry & { label: string } => ({
+    kind: 'group',
+    group: { ...group, children: byLabel(group.children) },
+    label: group.label,
+  })),
+  ...navItems.map((item): NavEntry & { label: string } => ({ kind: 'link', item, label: item.label })),
+])
+
 // Open when the current route is inside the group, so arriving by deep link or
 // refresh never leaves the active item hidden inside a collapsed section.
 const open = ref<Record<string, boolean>>(
@@ -183,21 +208,23 @@ async function handleLogout(): Promise<void> {
     <!-- Nav -->
     <nav class="flex-1 overflow-y-auto py-4">
       <ul class="space-y-0.5 px-3">
-        <!-- Collapsible groups, rendered before the flat items. -->
-        <li v-for="group in navGroups" :key="group.label">
+        <!-- One alphabetical list: a group and a link are the same row to
+             somebody scanning for a word. -->
+        <template v-for="entry in navEntries" :key="entry.kind === 'group' ? entry.group.label : entry.item.to">
+        <li v-if="entry.kind === 'group'">
           <button
             type="button"
             class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-400
                    hover:bg-gray-800 hover:text-white transition-colors"
-            :aria-expanded="open[group.label]"
-            @click="toggle(group)"
+            :aria-expanded="open[entry.group.label]"
+            @click="toggle(entry.group)"
           >
-            <i :class="['pi', group.icon, 'text-base w-4 text-center']" />
-            <span class="flex-1 text-left">{{ group.label }}</span>
-            <i :class="['pi', open[group.label] ? 'pi-chevron-down' : 'pi-chevron-right', 'text-xs']" />
+            <i :class="['pi', entry.group.icon, 'text-base w-4 text-center']" />
+            <span class="flex-1 text-left">{{ entry.group.label }}</span>
+            <i :class="['pi', open[entry.group.label] ? 'pi-chevron-down' : 'pi-chevron-right', 'text-xs']" />
           </button>
-          <ul v-show="open[group.label]" class="mt-0.5 space-y-0.5 border-l border-gray-700 pl-3 ml-5">
-            <li v-for="child in group.children" :key="child.to">
+          <ul v-show="open[entry.group.label]" class="mt-0.5 space-y-0.5 border-l border-gray-700 pl-3 ml-5">
+            <li v-for="child in entry.group.children" :key="child.to">
               <RouterLink
                 :to="child.to"
                 class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-400
@@ -211,17 +238,18 @@ async function handleLogout(): Promise<void> {
           </ul>
         </li>
 
-        <li v-for="item in navItems" :key="item.to">
+        <li v-else>
           <RouterLink
-            :to="item.to"
+            :to="entry.item.to"
             class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-400
                    hover:bg-gray-800 hover:text-white transition-colors"
             active-class="bg-gray-800 text-white"
           >
-            <i :class="['pi', item.icon, 'text-base w-4 text-center']" />
-            {{ item.label }}
+            <i :class="['pi', entry.item.icon, 'text-base w-4 text-center']" />
+            {{ entry.item.label }}
           </RouterLink>
         </li>
+        </template>
       </ul>
     </nav>
 

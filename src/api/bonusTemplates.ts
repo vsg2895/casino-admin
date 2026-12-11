@@ -179,13 +179,25 @@ export function sendTestBonusTemplateDraft(
     .then((r) => r.data)
 }
 
-/** The offers the builder may choose — everything EXCEPT special offers. */
+/**
+ * The offers the builder may choose — everything EXCEPT special offers.
+ *
+ * `siteId` is the campaign's branding site. It does not filter the list: it
+ * decides each row's `affiliate_url`, which is the CASINO's link for that
+ * brand, so the field table under the picker shows the link the campaign
+ * would actually send.
+ */
 export function listBonusTemplateBonuses(
   search?: string,
+  siteId?: number | null,
 ): Promise<BonusTemplateBonusOption[]> {
+  const params: Record<string, string | number> = {}
+  if (search) params.search = search
+  if (siteId != null) params.site_id = siteId
+
   return client
     .get<ApiResponse<BonusTemplateBonusOption[]>>('/admin/bonus-templates/bonus-options', {
-      params: search ? { search } : undefined,
+      params: Object.keys(params).length > 0 ? params : undefined,
     })
     .then((r) => r.data.data)
 }

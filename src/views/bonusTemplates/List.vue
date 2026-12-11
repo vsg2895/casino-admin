@@ -331,7 +331,14 @@ function formatDate(iso: string | null | undefined): string {
 
         <Column header="Bonus" :style="{ width: '200px' }">
           <template #body="{ data }: { data: BonusTemplate }">
-            <span v-if="data.bonus" class="text-gray-700">{{ data.bonus.title }}</span>
+            <template v-if="data.bonus">
+              <span class="text-gray-700">{{ data.bonus.title }}</span>
+              <!-- Which casino's bonus. Titles repeat across brands, so the
+                   title alone does not say which offer went out. -->
+              <p v-if="data.bonus.casino" class="text-xs text-indigo-600">
+                {{ data.bonus.casino.name }}
+              </p>
+            </template>
             <!-- The snapshot still renders, so this is a note rather than a fault. -->
             <span v-else-if="data.bonus_id === null" class="text-xs text-gray-400">None attached</span>
             <span v-else class="text-xs text-amber-700">Offer deleted — frozen copy in use</span>

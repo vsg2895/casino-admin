@@ -45,7 +45,48 @@ export interface BonusSnapshot {
   banner_image: string
 }
 
-export interface BonusTemplate {
+/**
+ * One column of the offer ticket — the boxed callout under the banner.
+ *
+ * Both halves are required: a value with no label renders as a number
+ * floating in a column, which reads as a layout fault rather than as terms.
+ */
+export interface BonusTemplateOfferTerm {
+  label: string
+  value: string
+}
+
+/**
+ * The message, block by block — the same structure the post-verification
+ * promotion has. An empty block is not rendered; there is no separate
+ * "hidden" flag, so the text is the only thing to keep true.
+ *
+ * `intro_text` and `secondary_text` honour `**bold**`. Every block accepts
+ * `{{placeholders}}`.
+ */
+export interface BonusTemplateMessage {
+  subject: string
+  preheader: string | null
+  /** Small uppercase line above the heading. */
+  eyebrow_text: string | null
+  heading: string | null
+  /** The paragraph above the banner. What the old free-text body became. */
+  intro_text: string | null
+  /** The banner. Filled from the chosen bonus's artwork, and editable. */
+  hero_image_url: string | null
+  /** Where the banner points. Empty falls back to the bonus's own link. */
+  hero_url: string | null
+  cta_button_text: string | null
+  /** Empty falls back to the bonus's own link. */
+  cta_button_url: string | null
+  /** The ticket's big line — "100 Free Spins". */
+  highlight_text: string | null
+  offer_terms: BonusTemplateOfferTerm[]
+  /** The closing paragraph, under the offer. */
+  secondary_text: string | null
+}
+
+export interface BonusTemplate extends BonusTemplateMessage {
   id: number
   name: string
 
@@ -55,7 +96,13 @@ export interface BonusTemplate {
 
   bonus_id: number | null
   /** Null once the offer has been deleted; the snapshot still renders. */
-  bonus?: { id: number; title: string; slug: string } | null
+  bonus?: {
+    id: number
+    title: string
+    slug: string
+    /** Which casino's bonus — titles repeat across brands. */
+    casino?: { id: number; name: string } | null
+  } | null
 
   /** The frozen offer, as the `{{bonus_*}}` placeholders will resolve. */
   bonus_snapshot: Partial<BonusSnapshot>
@@ -66,12 +113,8 @@ export interface BonusTemplate {
    */
   bonus_is_stale?: boolean
 
-  subject: string
-  preheader: string | null
   from_name: string
   from_email: string
-  /** The operator's own copy. `**bold**` and `{{placeholders}}` are honoured. */
-  body: string | null
 
   audience: BonusTemplateAudience
   recipient_scope: BonusTemplateScope
@@ -111,15 +154,12 @@ export interface BonusTemplate {
  * refuses an incomplete campaign and stamps `activated_at`. A boolean on this
  * form would be a way around both.
  */
-export interface UpsertBonusTemplatePayload {
+export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   name?: string
   site_id?: number
   bonus_id?: number | null
-  subject?: string
-  preheader?: string | null
   from_name?: string
   from_email?: string
-  body?: string | null
   audience?: BonusTemplateAudience
   recipient_scope?: BonusTemplateScope
   /** Sent only under `selected_sites`; omitted leaves the stored list alone. */
@@ -129,14 +169,11 @@ export interface UpsertBonusTemplatePayload {
 }
 
 /** What the live-preview pane posts — every copy field optional. */
-export interface PreviewBonusTemplatePayload {
+export interface PreviewBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   site_id: number
   bonus_id?: number | null
-  subject?: string | null
-  preheader?: string | null
   from_name?: string | null
   from_email?: string | null
-  body?: string | null
 }
 
 /**
@@ -160,13 +197,24 @@ export interface BonusTemplateBonusOption {
   slug: string
   bonus_category?: { id: number; name: string; slug: string } | null
   casino?: { id: number; name: string } | null
+  /**
+   * The bonus's own artwork, absolute (banner image, then the square one,
+   * then empty). The editor drops it into the campaign's banner field the
+   * moment this bonus is picked.
+   */
+  banner_image_url: string
   bonuses: string | null
   bonus_code: string | null
   wagering_requirement: string | null
   min_deposit: string | null
   max_cashout: string | null
   expires_at: string | null
-  affiliate_url: string | null
+  /**
+   * The CASINO's link for the branding site passed as `site_id`, never the
+   * offer's own `affiliate_url` — that is what the campaign sends. Always a
+   * string; empty when neither the brand, the casino nor the offer has one.
+   */
+  affiliate_url: string
   active: boolean
 }
 
