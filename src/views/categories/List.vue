@@ -10,6 +10,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import { useCategoriesStore } from '@/stores/categoriesStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { uploadCategoryLogo } from '@/api/categories'
 import { STORAGE_BASE_URL } from '@/config/urls'
 import type { Category } from '@shared/types/category'
@@ -358,12 +359,14 @@ onMounted(() => store.fetchCategories())
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal header="Delete Category" :style="{ width: '400px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">Delete <strong>{{ deleting?.name }}</strong>? It will be detached from all casinos.</p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete Category"
+      :loading="deleteLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete <strong>{{ deleting?.name }}</strong>? It will be detached from all casinos.
+    </ConfirmDeleteDialog>
   </div>
 </template>

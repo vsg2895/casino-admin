@@ -15,6 +15,7 @@ import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/warmupEmails'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { listReceiverTags } from '@/api/receiverTags'
 import { splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
 import type { ReceiverTag } from '@shared/types/receiverTag'
@@ -988,26 +989,27 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Single delete -->
-    <Dialog :visible="deleting !== null" modal header="Remove address" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Remove <strong>{{ deleting?.email }}</strong> from the warmup list?
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Remove" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Remove address"
+      confirm-label="Remove"
+      :loading="actionLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Remove <strong>{{ deleting?.email }}</strong> from the warmup list?
+    </ConfirmDeleteDialog>
 
     <!-- Bulk delete -->
-    <Dialog v-model:visible="showBulkDelete" modal header="Remove selected" :style="{ width: '420px' }">
-      <p class="text-sm text-gray-700">
-        Remove <strong>{{ selectedIds.length }}</strong> address(es) from the warmup list?
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showBulkDelete = false" />
-        <Button label="Remove" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmBulkDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      v-model:visible="showBulkDelete"
+      header="Remove selected"
+      confirm-label="Remove"
+      :loading="actionLoading"
+      @confirm="confirmBulkDelete"
+    >
+      Remove <strong>{{ selectedIds.length }}</strong> address(es) from the warmup list?
+    </ConfirmDeleteDialog>
 
     <!-- Stop the current run -->
     <Dialog v-model:visible="showCancel" modal header="Stop the current run" :style="{ width: '480px' }">

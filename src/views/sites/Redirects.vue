@@ -12,6 +12,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as redirectsApi from '@/api/redirects'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import * as sitesApi from '@/api/sites'
 import type { Redirect, UpsertRedirectPayload } from '@shared/types/redirect'
 import type { Site } from '@shared/types/site'
@@ -229,19 +230,15 @@ onMounted(async () => {
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal header="Remove redirect" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Remove <strong class="font-mono">{{ deleting?.source_path }}</strong>? That path will start
-        returning 404 again.
-      </p>
-      <p v-if="(deleting?.hits ?? 0) > 0" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-        This rule has been used <strong>{{ deleting?.hits }}</strong> time(s) — traffic is still
-        arriving on the old URL.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Remove" severity="danger" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Remove redirect"
+      confirm-label="Remove"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      <p class="mb-2">Remove <strong class="font-mono">{{ deleting?.source_path }}</strong>? That path will start returning 404 again.</p>
+      <p v-if="(deleting?.hits ?? 0) > 0" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">This rule has been used <strong>{{ deleting?.hits }}</strong> time(s) — traffic is still arriving on the old URL.</p>
+    </ConfirmDeleteDialog>
   </div>
 </template>

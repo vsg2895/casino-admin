@@ -11,6 +11,7 @@ import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import { useNewsletterStore } from '@/stores/newsletterStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import { exportNewsletters, importNewsletters, getImportStatus, countNewsletters } from '@/api/newsletter'
 import { pagerMeta } from '@/utils/pagination'
@@ -656,45 +657,51 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Active: bulk soft delete -->
-    <Dialog :visible="showBulkDelete" modal header="Delete selected" :style="{ width: '400px' }" @update:visible="showBulkDelete = false">
-      <p class="text-sm text-gray-700">Move <strong>{{ selectedIds.length }}</strong> selected subscriber(s) to trash?</p>
-      <template #footer>
-        <Button label="Cancel" text @click="showBulkDelete = false" />
-        <Button label="Move to trash" severity="danger" :loading="actionLoading" @click="confirmDeleteSelected" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="showBulkDelete"
+      header="Delete selected"
+      confirm-label="Move to trash"
+      :loading="actionLoading"
+      @update:visible="showBulkDelete = false"
+      @confirm="confirmDeleteSelected"
+    >
+      Move <strong>{{ selectedIds.length }}</strong> selected subscriber(s) to trash?
+    </ConfirmDeleteDialog>
 
     <!-- Active: delete all -->
-    <Dialog :visible="showAllDelete" modal header="Delete all subscribers" :style="{ width: '420px' }" @update:visible="showAllDelete = false">
-      <p class="text-sm text-gray-700">
-        Move <strong>all</strong> subscribers for <strong>{{ currentSiteLabel }}</strong> to trash? You can restore them later from the Trash tab.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showAllDelete = false" />
-        <Button label="Move all to trash" severity="danger" :loading="actionLoading" @click="confirmDeleteAll" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="showAllDelete"
+      header="Delete all subscribers"
+      confirm-label="Move all to trash"
+      :loading="actionLoading"
+      @update:visible="showAllDelete = false"
+      @confirm="confirmDeleteAll"
+    >
+      Move <strong>all</strong> subscribers for <strong>{{ currentSiteLabel }}</strong> to trash? You can restore them later from the Trash tab.
+    </ConfirmDeleteDialog>
 
     <!-- Trash: single permanent delete -->
-    <Dialog :visible="forcingOne !== null" modal header="Delete permanently" :style="{ width: '420px' }" @update:visible="forcingOne = null">
-      <p class="text-sm text-gray-700">
-        Permanently delete <strong>{{ forcingOne?.email }}</strong>? This <strong>cannot be undone</strong>.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="forcingOne = null" />
-        <Button label="Delete permanently" severity="danger" :loading="actionLoading" @click="confirmForceOne" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="forcingOne !== null"
+      header="Delete permanently"
+      confirm-label="Delete permanently"
+      :loading="actionLoading"
+      @update:visible="forcingOne = null"
+      @confirm="confirmForceOne"
+    >
+      Permanently delete <strong>{{ forcingOne?.email }}</strong>? This <strong>cannot be undone</strong>.
+    </ConfirmDeleteDialog>
 
     <!-- Trash: bulk permanent delete -->
-    <Dialog :visible="showBulkForce" modal header="Delete permanently" :style="{ width: '420px' }" @update:visible="showBulkForce = false">
-      <p class="text-sm text-gray-700">
-        Permanently delete <strong>{{ selectedIds.length }}</strong> selected subscriber(s)? This <strong>cannot be undone</strong>.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showBulkForce = false" />
-        <Button label="Delete permanently" severity="danger" :loading="actionLoading" @click="confirmForceSelected" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="showBulkForce"
+      header="Delete permanently"
+      confirm-label="Delete permanently"
+      :loading="actionLoading"
+      @update:visible="showBulkForce = false"
+      @confirm="confirmForceSelected"
+    >
+      Permanently delete <strong>{{ selectedIds.length }}</strong> selected subscriber(s)? This <strong>cannot be undone</strong>.
+    </ConfirmDeleteDialog>
   </div>
 </template>

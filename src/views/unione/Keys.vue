@@ -27,6 +27,7 @@ import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/unione'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { UniOneApiKey, UniOneDomain, UniOneKeyType, UniOneRegion } from '@shared/types/unione'
 
 const toast = useToast()
@@ -184,14 +185,27 @@ async function toggle(key: UniOneApiKey): Promise<void> {
   }
 }
 
-async function remove(key: UniOneApiKey): Promise<void> {
-  if (!confirm(`Delete the key “${key.name}”?`)) return
+/*
+ * Asked in OUR dialog, not window.confirm() — whose buttons come out in the OS
+ * language and which blocks the page while the request runs.
+ */
+const deleting = ref<UniOneApiKey | null>(null)
+const deleteBusy = ref(false)
+
+async function confirmRemove(): Promise<void> {
+  const key = deleting.value
+  if (key === null) return
+
+  deleteBusy.value = true
   try {
     await api.deleteKey(key.id)
+    deleting.value = null
     await load()
     toast.add({ severity: 'success', summary: 'Key deleted', life: 2500 })
   } catch (e: unknown) {
     toast.add({ severity: 'warn', summary: message(e, 'Could not delete that key'), life: 6000 })
+  } finally {
+    deleteBusy.value = false
   }
 }
 
@@ -432,7 +446,7 @@ onMounted(() => void load())
                     v-tooltip.top="'Make default'" @click="makeDefault(data)"
                   />
                   <Button size="small" text icon="pi pi-pencil" @click="open(data)" />
-                  <Button size="small" text severity="danger" icon="pi pi-trash" @click="remove(data)" />
+                  <Button size="small" text severity="danger" icon="pi pi-trash" @click="deleting = data" />
                 </div>
               </template>
             </Column>
@@ -616,5 +630,16 @@ onMounted(() => void load())
         <Button label="Save" :loading="saving" :disabled="!form.name || (!editing && !form.api_key)" @click="save" />
       </template>
     </Dialog>
+
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete key"
+      :loading="deleteBusy"
+      note="The stored credential is gone for good — re-adding it means pasting the key from UniOne again. Anything configured to send through it stops."
+      @update:visible="deleting = null"
+      @confirm="confirmRemove"
+    >
+      Delete the key <strong>{{ deleting?.name }}</strong>?
+    </ConfirmDeleteDialog>
   </div>
 </template>

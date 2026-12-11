@@ -147,6 +147,13 @@ cd admin && npm run build           # 3. verify
   a stat tile, "delete N filtered") must show the count itself, never the pager's estimate.
 - Queued work (imports) exposes a status endpoint — poll `…/imports/{import}` until
   `finished_at` and show real progress rather than a spinner.
+- **Every destructive action confirms through `components/ConfirmDeleteDialog.vue`.**
+  Never `window.confirm()`: it renders its buttons in the OS language (an English panel
+  asking over "Отменить / OK"), blocks the page so nothing can show progress, and cannot
+  emphasise what is about to be destroyed. Never a hand-rolled `<Dialog>` either — the
+  43 call sites were six different widths before they were unified. The question is the
+  default slot, the consequence is `note`, and `loading` stays with the CALLER so the
+  dialog does not close over a failed request.
 
 ## Auth flow
 

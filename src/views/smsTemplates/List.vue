@@ -17,6 +17,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/smsTemplates'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { segmentCount, segmentSummary } from '@/utils/smsSegments'
 import type { SmsTemplate, SmsTemplatePayload } from '@shared/types/smsTemplate'
 import type { ErrorResponse } from '@shared/types/api'
@@ -263,23 +264,15 @@ onMounted(reload)
     </Dialog>
 
     <!-- Delete -->
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Delete template"
-      :style="{ width: '460px' }"
+      :loading="actionLoading"
+      note="To keep it but hide it from the send dialog, deactivate it instead."
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong>? Messages already sent with it are unaffected.
-      </p>
-      <p class="mt-2 text-sm text-gray-500">
-        To keep it but hide it from the send dialog, deactivate it instead.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+      Delete <strong>{{ deleting?.name }}</strong>? Messages already sent with it are unaffected.
+    </ConfirmDeleteDialog>
   </div>
 </template>

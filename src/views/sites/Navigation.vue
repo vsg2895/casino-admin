@@ -9,6 +9,7 @@ import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as navApi from '@/api/navItems'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import * as sitesApi from '@/api/sites'
 import type { NavItem, NavLocation, UpsertNavItemPayload } from '@shared/types/navItem'
 import type { Site } from '@shared/types/site'
@@ -263,15 +264,14 @@ onMounted(async () => {
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal header="Remove link" :style="{ width: '400px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Remove <strong>{{ deleting?.label }}</strong> from the menu? The page it points to is not
-        affected.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Remove" severity="danger" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Remove link"
+      confirm-label="Remove"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Remove <strong>{{ deleting?.label }}</strong> from the menu? The page it points to is not affected.
+    </ConfirmDeleteDialog>
   </div>
 </template>

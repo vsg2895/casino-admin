@@ -22,6 +22,7 @@ import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/forum'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import type { ForumAdminSection, ForumCategory } from '@shared/types/community-forum'
 
@@ -123,30 +124,49 @@ async function saveCategory(): Promise<void> {
   }
 }
 
-/** The API refuses a non-empty delete with 409 — its message is shown as-is. */
-async function removeSection(section: ForumAdminSection): Promise<void> {
-  if (siteId.value === null) return
-  if (!confirm(`Delete the section “${section.name}”?`)) return
-  try {
-    await api.deleteSection(siteId.value, section.id)
-    await load()
-    toast.add({ severity: 'success', summary: 'Section deleted', life: 2500 })
-  } catch (e: unknown) {
-    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-    toast.add({ severity: 'warn', summary: msg ?? 'Could not delete that section', life: 6000 })
-  }
-}
+/*
+ * Both deletes confirm in OUR dialog rather than window.confirm(), whose
+ * buttons render in the OS language and which blocks the page.
+ *
+ * ONE state for the two, because a section and a board are never being
+ * deleted at the same moment and the question differs only in its noun.
+ */
+const deleting = ref<
+  { kind: 'section'; row: ForumAdminSection } | { kind: 'board'; row: ForumCategory } | null
+>(null)
+const deleteBusy = ref(false)
 
-async function removeCategory(category: ForumCategory): Promise<void> {
-  if (siteId.value === null) return
-  if (!confirm(`Delete the board “${category.name}”?`)) return
+/** The API refuses a non-empty delete with 409 — its message is shown as-is. */
+async function confirmRemove(): Promise<void> {
+  const target = deleting.value
+  if (siteId.value === null || target === null) return
+
+  deleteBusy.value = true
   try {
-    await api.deleteCategory(siteId.value, category.id)
+    if (target.kind === 'section') {
+      await api.deleteSection(siteId.value, target.row.id)
+    } else {
+      await api.deleteCategory(siteId.value, target.row.id)
+    }
+
+    deleting.value = null
     await load()
-    toast.add({ severity: 'success', summary: 'Board deleted', life: 2500 })
+    toast.add({
+      severity: 'success',
+      summary: target.kind === 'section' ? 'Section deleted' : 'Board deleted',
+      life: 2500,
+    })
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-    toast.add({ severity: 'warn', summary: msg ?? 'Could not delete that board', life: 6000 })
+    // The dialog STAYS OPEN on a refusal: the 409 explains what has to be
+    // emptied first, and closing would hide the one thing worth reading.
+    toast.add({
+      severity: 'warn',
+      summary: msg ?? `Could not delete that ${target.kind}`,
+      life: 6000,
+    })
+  } finally {
+    deleteBusy.value = false
   }
 }
 
@@ -194,7 +214,7 @@ onMounted(async () => {
           <div class="flex gap-1">
             <Button size="small" text icon="pi pi-plus" label="Board" @click="openCategory(section, null)" />
             <Button size="small" text icon="pi pi-pencil" @click="openSection(section)" />
-            <Button size="small" text severity="danger" icon="pi pi-trash" @click="removeSection(section)" />
+            <Button size="small" text severity="danger" icon="pi pi-trash" @click="deleting = { kind: 'section', row: section }" />
           </div>
         </div>
 
@@ -218,7 +238,7 @@ onMounted(async () => {
             </div>
             <div class="flex gap-1">
               <Button size="small" text icon="pi pi-pencil" @click="openCategory(section, cat)" />
-              <Button size="small" text severity="danger" icon="pi pi-trash" @click="removeCategory(cat)" />
+              <Button size="small" text severity="danger" icon="pi pi-trash" @click="deleting = { kind: 'board', row: cat }" />
             </div>
           </li>
         </ul>
@@ -274,5 +294,17 @@ onMounted(async () => {
         <Button label="Save" :disabled="!categoryForm.name || !categoryForm.forum_section_id" @click="saveCategory" />
       </template>
     </Dialog>
+
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      :header="deleting?.kind === 'section' ? 'Delete section' : 'Delete board'"
+      :loading="deleteBusy"
+      note="Only an empty one can be deleted — the server refuses otherwise and says what is still in it."
+      @update:visible="deleting = null"
+      @confirm="confirmRemove"
+    >
+      Delete the {{ deleting?.kind === 'section' ? 'section' : 'board' }}
+      <strong>{{ deleting?.row.name }}</strong>?
+    </ConfirmDeleteDialog>
   </div>
 </template>

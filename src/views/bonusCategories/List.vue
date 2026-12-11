@@ -13,6 +13,7 @@ import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/bonusCategories'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { listSpecialOffers } from '@/api/specialOffers'
 import { uploadCategoryLogo } from '@/api/categories'
 import { casinoOptionsFromOffers } from '@/utils/casinoOptions'
@@ -411,18 +412,14 @@ onMounted(() => {
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal header="Delete category" :style="{ width: '440px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong>?
-      </p>
-      <p v-if="deleting?.offers_count" class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-        {{ deleting.offers_count }} offer(s) are filed here. They are <strong>not</strong> deleted —
-        they become uncategorised and stop showing in the Bonus area until filed again.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete category"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      <p class="mb-2">Delete <strong>{{ deleting?.name }}</strong>?</p>
+      <p v-if="deleting?.offers_count" class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{{ deleting.offers_count }} offer(s) are filed here. They are <strong>not</strong> deleted — they become uncategorised and stop showing in the Bonus area until filed again.</p>
+    </ConfirmDeleteDialog>
   </div>
 </template>

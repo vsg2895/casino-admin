@@ -5,10 +5,10 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
-import Dialog from 'primevue/dialog'
 import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
 import { useCmsPagesStore } from '@/stores/cmsPagesStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import * as cmsApi from '@/api/cmsPages'
 import type { CmsPageAdmin } from '@shared/types/cmsPage'
@@ -196,12 +196,14 @@ onMounted(() => {
       </DataTable>
     </div>
 
-    <Dialog :visible="deleting !== null" modal header="Delete Page" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">Delete <strong>{{ deleting?.title }}</strong> (<span class="font-mono">/{{ deleting?.slug }}</span>)<span v-if="deleting?.site_name"> from <strong>{{ deleting.site_name }}</strong></span>? This action cannot be undone.</p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete Page"
+      :loading="deleteLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete <strong>{{ deleting?.title }}</strong> (<span class="font-mono">/{{ deleting?.slug }}</span>)<span v-if="deleting?.site_name"> from <strong>{{ deleting.site_name }}</strong></span>? This action cannot be undone.
+    </ConfirmDeleteDialog>
   </div>
 </template>

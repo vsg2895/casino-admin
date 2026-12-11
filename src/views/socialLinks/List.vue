@@ -11,6 +11,7 @@ import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { useSocialLinksStore } from '@/stores/socialLinksStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import type { SocialLink, SocialPlatform } from '@shared/types/socialLink'
 
@@ -276,14 +277,14 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Delete confirm -->
-    <Dialog :visible="deleting !== null" modal header="Delete social link" :style="{ width: '400px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete the <strong>{{ deleting ? platformLabel(deleting.platform) : '' }}</strong> link? This removes it from the site footer.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete social link"
+      :loading="deleteLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete the <strong>{{ deleting ? platformLabel(deleting.platform) : '' }}</strong> link? This removes it from the site footer.
+    </ConfirmDeleteDialog>
   </div>
 </template>

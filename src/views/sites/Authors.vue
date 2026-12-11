@@ -13,6 +13,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import ImageDropzone from '@/components/ImageDropzone.vue'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import RichTextEditor from '@/components/RichTextEditor.vue'
 import * as api from '@/api/authors'
 import * as sitesApi from '@/api/sites'
@@ -271,15 +272,14 @@ onMounted(async () => {
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal header="Delete author" :style="{ width: '440px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">Delete <strong>{{ deleting?.name }}</strong>?</p>
-      <p class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-        Their bylines are removed from every casino, article and page. The content itself stays published.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete author"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      <p class="mb-2">Delete <strong>{{ deleting?.name }}</strong>?</p>
+      <p class="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Their bylines are removed from every casino, article and page. The content itself stays published.</p>
+    </ConfirmDeleteDialog>
   </div>
 </template>

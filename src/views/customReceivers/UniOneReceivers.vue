@@ -30,6 +30,7 @@ import { asLocalDate, asLocalDateTime, browserTimezone } from '@/utils/dayFilter
 import * as api from '@/api/unione'
 import { handPageWindow, pagerMeta } from '@/utils/pagination'
 import client from '@/api/client'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import FileUpload from 'primevue/fileupload'
 import type {
   UniOneApiKey, UniOneImportSummary, UniOneReceiver,
@@ -267,16 +268,31 @@ async function saveReceiver(): Promise<void> {
   }
 }
 
+/*
+ * Both bulk actions confirm in OUR dialog, not window.confirm() — which draws
+ * its buttons in the OS language and freezes the page while the request runs.
+ *
+ * Asked separately because they are not the same act: suppressing keeps the
+ * row and stops the sending, deleting takes the address off the list.
+ * `pendingBulk` is which of the two is being asked about.
+ */
+const pendingBulk = ref<'suppress' | 'delete' | null>(null)
+const bulkBusy = ref(false)
+
 async function bulk(action: 'suppress' | 'delete'): Promise<void> {
   if (selected.value.length === 0) return
-  if (!confirm(`${action === 'delete' ? 'Delete' : 'Suppress'} ${selected.value.length} receiver(s)?`)) return
+
+  bulkBusy.value = true
   try {
     const res = await api.bulkReceivers(selected.value.map((r) => r.id), action)
     selected.value = []
+    pendingBulk.value = null
     await load()
     toast.add({ severity: 'success', summary: `${res.affected} updated`, life: 2500 })
   } catch {
     toast.add({ severity: 'error', summary: 'Bulk action failed', life: 4000 })
+  } finally {
+    bulkBusy.value = false
   }
 }
 
@@ -531,8 +547,8 @@ onMounted(() => void load())
 
     <div v-if="selected.length" class="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50 p-3">
       <span class="text-sm font-medium text-indigo-900">{{ selected.length }} selected</span>
-      <Button size="small" severity="warn" label="Suppress" icon="pi pi-ban" @click="bulk('suppress')" />
-      <Button size="small" severity="danger" outlined label="Delete" icon="pi pi-trash" @click="bulk('delete')" />
+      <Button size="small" severity="warn" label="Suppress" icon="pi pi-ban" @click="pendingBulk = 'suppress'" />
+      <Button size="small" severity="danger" outlined label="Delete" icon="pi pi-trash" @click="pendingBulk = 'delete'" />
     </div>
 
     <DataTable
@@ -782,6 +798,26 @@ onMounted(() => void load())
         <Button label="Close" text @click="templatePreviewOpen = false" />
       </template>
     </Dialog>
+
+    <!-- Bulk suppress / delete, one dialog with the wording of whichever was asked -->
+    <ConfirmDeleteDialog
+      :visible="pendingBulk !== null"
+      :header="pendingBulk === 'delete' ? 'Delete selected receivers' : 'Suppress selected receivers'"
+      :confirm-label="pendingBulk === 'delete' ? 'Delete selected' : 'Suppress selected'"
+      :confirm-icon="pendingBulk === 'delete' ? 'pi pi-trash' : 'pi pi-ban'"
+      :severity="pendingBulk === 'delete' ? 'danger' : 'warn'"
+      :loading="bulkBusy"
+      :note="
+        pendingBulk === 'delete'
+          ? 'This cannot be undone. The addresses can be imported again, but their send history stays.'
+          : 'The rows stay on the list and can be set back to active; UniOne will not send to them meanwhile.'
+      "
+      @update:visible="pendingBulk = null"
+      @confirm="pendingBulk && bulk(pendingBulk)"
+    >
+      {{ pendingBulk === 'delete' ? 'Permanently delete' : 'Suppress' }}
+      <strong>{{ selected.length }}</strong> receiver{{ selected.length === 1 ? '' : 's' }}?
+    </ConfirmDeleteDialog>
   </div>
 </template>
 

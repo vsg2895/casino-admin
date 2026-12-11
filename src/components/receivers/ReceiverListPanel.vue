@@ -47,6 +47,7 @@ import { useToast } from 'primevue/usetoast'
 import { asLocalDateTime, browserTimezone } from '@/utils/dayFilters'
 import type { ReceiverListApi, ReceiverListFilters, ReceiverSentFilter, ReceiverSources } from '@/api/receiverLists'
 import RecordCount from '@/components/RecordCount.vue'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { listReceiverTags } from '@/api/receiverTags'
 import { splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
@@ -293,24 +294,52 @@ async function save(): Promise<void> {
   }
 }
 
-async function remove(r: MailgunReceiver): Promise<void> {
-  if (!window.confirm(`Permanently delete ${r.email}? This cannot be undone.`)) return
-  await api.remove(r.id)
-  await reload()
+/*
+ * Delete, asked in OUR dialog rather than window.confirm().
+ *
+ * The browser's dialog rendered its buttons in the OS language — an English
+ * question over "Отменить / OK" — and blocked the page while a bulk delete of
+ * hundreds of rows ran, with nothing able to show it was working. Both states
+ * now live here: `deleting` for one row, `confirmingBulk` for the selection.
+ */
+const deleting = ref<MailgunReceiver | null>(null)
+const confirmingBulk = ref(false)
+const deleteBusy = ref(false)
+
+async function confirmRemove(): Promise<void> {
+  const row = deleting.value
+  if (row === null) return
+
+  deleteBusy.value = true
+  try {
+    await api.remove(row.id)
+    // Closed only after the call succeeds: a dialog that dismissed itself on
+    // click would hide the failure the operator needs to see.
+    deleting.value = null
+    await reload()
+    toast.add({ severity: 'success', summary: 'Deleted', detail: `${row.email} removed.`, life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'Could not delete that receiver.', life: 4000 })
+  } finally {
+    deleteBusy.value = false
+  }
 }
 
-async function bulkDelete(): Promise<void> {
+async function confirmBulkDelete(): Promise<void> {
   if (selected.value.length === 0) return
-  if (
-    !window.confirm(
-      `Permanently delete ${selected.value.length} receivers? This cannot be undone.`,
-    )
-  )
-    return
-  const affected = await api.bulkDelete(selected.value.map((r) => r.id))
-  selected.value = []
-  await reload()
-  toast.add({ severity: 'success', summary: `${affected} deleted`, life: 2500 })
+
+  deleteBusy.value = true
+  try {
+    const affected = await api.bulkDelete(selected.value.map((r) => r.id))
+    selected.value = []
+    confirmingBulk.value = false
+    await reload()
+    toast.add({ severity: 'success', summary: `${affected} deleted`, life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'Could not delete the selected receivers.', life: 4000 })
+  } finally {
+    deleteBusy.value = false
+  }
 }
 
 // ── Import ───────────────────────────────────────────────────────────────────
@@ -468,7 +497,7 @@ onMounted(async () => {
 
       <span v-if="selected.length" class="ml-auto flex items-center gap-2">
         <span class="text-sm text-gray-500">{{ selected.length }} selected</span>
-        <Button label="Delete" size="small" outlined severity="danger" @click="bulkDelete" />
+        <Button label="Delete" size="small" outlined severity="danger" @click="confirmingBulk = true" />
       </span>
     </div>
 
@@ -557,7 +586,7 @@ onMounted(async () => {
         <Column header="Actions" :style="{ width: '110px' }">
           <template #body="{ data }: { data: MailgunReceiver }">
             <Button icon="pi pi-pencil" text size="small" @click="openEdit(data)" />
-            <Button icon="pi pi-trash" text severity="danger" size="small" @click="remove(data)" />
+            <Button icon="pi pi-trash" text severity="danger" size="small" @click="deleting = data" />
           </template>
         </Column>
       </DataTable>
@@ -653,5 +682,30 @@ onMounted(async () => {
         <Button label="Start import" icon="pi pi-upload" :disabled="!canImport" :loading="importing" @click="startImport" />
       </template>
     </Dialog>
+
+    <!-- Delete one receiver -->
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete receiver"
+      :loading="deleteBusy"
+      note="This cannot be undone. The address can be imported again, but its send history stays."
+      @update:visible="deleting = null"
+      @confirm="confirmRemove"
+    >
+      Permanently delete <strong>{{ deleting?.email }}</strong>?
+    </ConfirmDeleteDialog>
+
+    <!-- Delete the selection -->
+    <ConfirmDeleteDialog
+      v-model:visible="confirmingBulk"
+      header="Delete selected receivers"
+      confirm-label="Delete selected"
+      :loading="deleteBusy"
+      note="This cannot be undone. The addresses can be imported again, but their send history stays."
+      @confirm="confirmBulkDelete"
+    >
+      Permanently delete <strong>{{ selected.length }}</strong>
+      receiver{{ selected.length === 1 ? '' : 's' }}?
+    </ConfirmDeleteDialog>
   </div>
 </template>

@@ -18,6 +18,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/twilioConfigs'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { TwilioConfig, TwilioConfigPayload } from '@shared/types/twilioConfig'
 import type { ErrorResponse } from '@shared/types/api'
 
@@ -364,22 +365,15 @@ onMounted(reload)
     </Dialog>
 
     <!-- Delete -->
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Delete configuration"
-      :style="{ width: '460px' }"
+      :loading="actionLoading"
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong>? Past sends stay in the history, but any run
-        still queued against it will stop.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+      Delete <strong>{{ deleting?.name }}</strong>? Past sends stay in the history, but any run still queued against it will stop.
+    </ConfirmDeleteDialog>
 
     <!-- Test -->
     <Dialog v-model:visible="showTest" modal header="Send a test message" :style="{ width: '520px' }">

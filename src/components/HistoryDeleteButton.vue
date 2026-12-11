@@ -22,7 +22,7 @@
  */
 import { ref } from 'vue'
 import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useToast } from 'primevue/usetoast'
 
 const props = defineProps<{
@@ -71,18 +71,13 @@ async function confirm(): Promise<void> {
     @click="open = true"
   />
 
-  <Dialog v-model:visible="open" modal header="Delete record" :style="{ width: '420px' }">
-    <p class="text-sm text-gray-700">
-      Remove the history record for <strong>{{ props.label }}</strong>?
-    </p>
-    <p class="mt-2 text-xs text-gray-500">
-      This deletes the RECORD only — the message was already sent, and removing the row does not
-      undo it. There is no undo for the row either.
-    </p>
-
-    <template #footer>
-      <Button label="Cancel" text :disabled="busy" @click="open = false" />
-      <Button label="Delete" severity="danger" :loading="busy" @click="confirm" />
-    </template>
-  </Dialog>
+  <ConfirmDeleteDialog
+    v-model:visible="open"
+    header="Delete record"
+    :loading="busy"
+    note="This deletes the RECORD only — the message was already sent, and removing the row does not undo it. There is no undo for the row either."
+    @confirm="confirm"
+  >
+    Remove the history record for <strong>{{ props.label }}</strong>?
+  </ConfirmDeleteDialog>
 </template>

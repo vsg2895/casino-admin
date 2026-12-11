@@ -4,10 +4,10 @@ import { useRouter } from 'vue-router'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import Popover from 'primevue/popover'
 import { useToast } from 'primevue/usetoast'
 import { useSpecialOffersStore } from '@/stores/specialOffersStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import { STORAGE_BASE_URL } from '@/config/urls'
 import * as offersApi from '@/api/specialOffers'
@@ -258,12 +258,14 @@ onMounted(() => {
       </div>
     </Popover>
 
-    <Dialog :visible="deleting !== null" modal header="Delete Special Offer" :style="{ width: '400px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">Delete <strong>{{ deleting?.title }}</strong>?</p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete Special Offer"
+      :loading="deleteLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete <strong>{{ deleting?.title }}</strong>?
+    </ConfirmDeleteDialog>
   </div>
 </template>

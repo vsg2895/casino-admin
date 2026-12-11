@@ -25,6 +25,7 @@ import Tag from 'primevue/tag'
 import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/forum'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
@@ -160,16 +161,41 @@ async function changeRole(row: ForumMemberRow, next: ForumMemberRole): Promise<v
   }
 }
 
+/*
+ * A ban asks first, in OUR dialog rather than window.confirm() — whose buttons
+ * render in the OS language and which blocks the page.
+ *
+ * Nothing needs undoing if the operator cancels: the Select is bound ONE WAY
+ * (`:model-value="data.status"`), so the row re-renders from the status it
+ * still has.
+ */
+const pendingBan = ref<ForumMemberRow | null>(null)
+const banBusy = ref(false)
+
 async function changeStatus(row: ForumMemberRow, next: ForumMemberStatus): Promise<void> {
   if (next === row.status) return
-  if (next === 'banned' && !confirm(`Ban ${row.display_name}? This also signs them out everywhere.`)) return
+
+  if (next === 'banned') {
+    pendingBan.value = row
+
+    return
+  }
+
+  await applyStatus(row, next)
+}
+
+async function applyStatus(row: ForumMemberRow, next: ForumMemberStatus): Promise<void> {
+  banBusy.value = next === 'banned'
   try {
     const res = await api.setMemberStatus(row.id, next)
     row.status = res.status
     row.banned_until = res.banned_until
+    pendingBan.value = null
     toast.add({ severity: 'success', summary: `${row.display_name} is now ${next}`, life: 2500 })
   } catch {
     toast.add({ severity: 'error', summary: 'Could not change that member', life: 4000 })
+  } finally {
+    banBusy.value = false
   }
 }
 
@@ -406,5 +432,22 @@ onMounted(() => void load())
         <Button label="Close" text @click="postsDialog = false" />
       </template>
     </Dialog>
+
+    <!-- A ban is reversible, so it is `warn` and carries no bin icon — the one
+         shape difference the shared dialog allows, because the act is not a
+         deletion and should not be dressed as one. -->
+    <ConfirmDeleteDialog
+      :visible="pendingBan !== null"
+      header="Ban member"
+      confirm-label="Ban member"
+      confirm-icon="pi pi-ban"
+      severity="warn"
+      :loading="banBusy"
+      note="This signs them out everywhere. You can set them back to active afterwards."
+      @update:visible="pendingBan = null"
+      @confirm="pendingBan && applyStatus(pendingBan, 'banned')"
+    >
+      Ban <strong>{{ pendingBan?.display_name }}</strong>?
+    </ConfirmDeleteDialog>
   </div>
 </template>

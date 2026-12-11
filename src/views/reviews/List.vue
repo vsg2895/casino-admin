@@ -22,6 +22,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/casinoReviews'
 import RecordCount from '@/components/RecordCount.vue'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
 import type { CasinoReview, CasinoReviewStatus, ReviewCasinoOption } from '@shared/types/casinoReview'
@@ -175,21 +176,33 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+/*
+ * Publish and Hide act at once; DELETE routes through the same dialog the
+ * single-row bin uses. It used to ask with window.confirm(), which renders its
+ * buttons in the OS language and blocks the page while the request runs.
+ */
+const confirmingBulkDelete = ref(false)
+
 async function bulk(action: 'publish' | 'hide' | 'delete'): Promise<void> {
   if (selected.value.length === 0) return
-  if (
-    action === 'delete' &&
-    !window.confirm(`Permanently delete ${selected.value.length} reviews? This cannot be undone.`)
-  ) {
+
+  if (action === 'delete' && !confirmingBulkDelete.value) {
+    confirmingBulkDelete.value = true
+
     return
   }
+
+  deleteLoading.value = action === 'delete'
   try {
     const affected = await api.bulkReviews(action, selected.value.map((r) => r.id))
     selected.value = []
+    confirmingBulkDelete.value = false
     await Promise.all([reload(), refreshPending()])
     toast.add({ severity: 'success', summary: `${affected} updated`, life: 2500 })
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'Bulk action failed.', life: 4000 })
+  } finally {
+    deleteLoading.value = false
   }
 }
 
@@ -364,22 +377,29 @@ onMounted(async () => {
       </template>
     </Dialog>
 
-    <!-- Delete -->
-    <Dialog
+    <!-- Delete one -->
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Delete review"
-      :style="{ width: '440px' }"
+      :loading="deleteLoading"
+      note="This cannot be undone — there is no soft delete on reviews."
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Permanently delete the review by <strong>{{ deleting?.author_name }}</strong
-        >? This cannot be undone — there is no soft delete on reviews.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+      Permanently delete the review by <strong>{{ deleting?.author_name }}</strong>?
+    </ConfirmDeleteDialog>
+
+    <!-- Delete the selection -->
+    <ConfirmDeleteDialog
+      v-model:visible="confirmingBulkDelete"
+      header="Delete selected reviews"
+      confirm-label="Delete selected"
+      :loading="deleteLoading"
+      note="This cannot be undone — there is no soft delete on reviews."
+      @confirm="bulk('delete')"
+    >
+      Permanently delete <strong>{{ selected.length }}</strong>
+      review{{ selected.length === 1 ? '' : 's' }}?
+    </ConfirmDeleteDialog>
   </div>
 </template>

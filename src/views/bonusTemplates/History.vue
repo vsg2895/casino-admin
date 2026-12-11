@@ -25,10 +25,10 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
 import { browserTimezone } from '@/utils/dayFilters'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import RecordCount from '@/components/RecordCount.vue'
 import * as api from '@/api/bonusTemplates'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
@@ -486,30 +486,27 @@ function formatDate(iso: string | null | undefined): string {
     </div>
 
     <!-- The delete that is not just a tidy-up. -->
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Remove this record?"
-      :style="{ width: '480px' }"
+      confirm-label="Remove"
+      :loading="deleteBusy"
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <div class="space-y-3 text-sm text-gray-700">
+      <div class="space-y-3">
         <p>
           The record for <strong>{{ deleting?.email }}</strong> will be removed. It does not un-send
           anything that has already gone out.
         </p>
-        <!-- The consequence the shared history-delete button does not cover,
-             and the reason this screen has its own dialog. -->
+        <!-- A Message, not the dialog's `note`: this is the consequence that
+             makes the button dangerous, and it has to be read, not skimmed. -->
         <Message severity="warn" :closable="false">
           This record is also what reserves the address. Removing it makes
           <strong>{{ deleting?.email }}</strong> eligible again — if the campaign is still running,
           they will receive it a second time.
         </Message>
       </div>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Remove" icon="pi pi-trash" severity="danger" :loading="deleteBusy" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    </ConfirmDeleteDialog>
   </div>
 </template>

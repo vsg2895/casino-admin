@@ -27,6 +27,7 @@ import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import RecordCount from '@/components/RecordCount.vue'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import * as api from '@/api/bonusTemplates'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
@@ -467,14 +468,14 @@ function formatDate(iso: string | null | undefined): string {
       </template>
     </Dialog>
 
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Delete this campaign?"
-      :style="{ width: '460px' }"
+      :loading="deleteBusy"
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <div class="space-y-3 text-sm text-gray-700">
+      <div class="space-y-3">
         <p>
           <strong>{{ deleting?.name }}</strong> will stop sending immediately and disappear from
           this list.
@@ -486,10 +487,6 @@ function formatDate(iso: string | null | undefined): string {
           in the database if you need it back.
         </Message>
       </div>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" icon="pi pi-trash" severity="danger" :loading="deleteBusy" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    </ConfirmDeleteDialog>
   </div>
 </template>

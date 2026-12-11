@@ -8,9 +8,9 @@ import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Paginator, { type PageState } from 'primevue/paginator'
-import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import { useSitesStore } from '@/stores/sitesStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import {
   listUnsubscribes,
   countUnsubscribes,
@@ -337,46 +337,35 @@ onMounted(async () => {
     </div>
 
     <!-- Clear one opt-out -->
-    <Dialog :visible="deleting !== null" modal header="Clear opt-out" :style="{ width: '460px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Clear the <strong>{{ deleting ? TYPE_LABELS[deleting.type] : '' }}</strong> opt-out for
-        <strong>{{ deleting?.email }}</strong>? This {{ deleting ? clearEffect(deleting) : '' }}.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Clear opt-out" severity="danger" :loading="actionLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Clear opt-out"
+      confirm-label="Clear opt-out"
+      :loading="actionLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Clear the <strong>{{ deleting ? TYPE_LABELS[deleting.type] : '' }}</strong> opt-out for <strong>{{ deleting?.email }}</strong>? This {{ deleting ? clearEffect(deleting) : '' }}.
+    </ConfirmDeleteDialog>
 
     <!-- Clear many -->
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="bulkMode !== null"
-      modal
       :header="bulkMode === 'all' ? 'Clear every matching opt-out' : 'Clear selected opt-outs'"
-      :style="{ width: '480px' }"
+      :confirm-label="bulkMode === 'all' ? `Clear all ${recordTotal ?? 0}` : `Clear ${selected.length}`"
+      :loading="actionLoading"
+      note="This cannot be undone from here. A person who opted out and is then mailed again is a complaint, so clear only opt-outs you know to be mistakes or test data."
       @update:visible="bulkMode = null"
+      @confirm="confirmBulk"
     >
-      <p v-if="bulkMode === 'all'" class="text-sm text-gray-700">
+      <template v-if="bulkMode === 'all'">
         Clear <strong>all {{ recordTotal ?? 0 }}</strong> opt-outs matching the current filters?
         Every one of those addresses may be contacted again, across whichever list recorded it.
-      </p>
-      <p v-else class="text-sm text-gray-700">
+      </template>
+      <template v-else>
         Clear the <strong>{{ selected.length }}</strong> selected opt-out{{ selected.length === 1 ? '' : 's' }}?
         Those addresses may be contacted again, across whichever list recorded each one.
-      </p>
-      <p class="mt-3 text-xs text-gray-500">
-        This cannot be undone from here. A person who opted out and is then mailed again is a
-        complaint, so clear only opt-outs you know to be mistakes or test data.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="bulkMode = null" />
-        <Button
-          :label="bulkMode === 'all' ? `Clear all ${recordTotal ?? 0}` : `Clear ${selected.length}`"
-          severity="danger"
-          :loading="actionLoading"
-          @click="confirmBulk"
-        />
       </template>
-    </Dialog>
+    </ConfirmDeleteDialog>
   </div>
 </template>

@@ -25,6 +25,7 @@ import InputNumber from 'primevue/inputnumber'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/newsletterPhones'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { listTwilioConfigs } from '@/api/twilioConfigs'
 import { listSmsTemplates } from '@/api/smsTemplates'
 import { segmentCount, segmentSummary } from '@/utils/smsSegments'
@@ -830,49 +831,38 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Single delete -->
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Remove number"
-      :style="{ width: '440px' }"
+      confirm-label="Remove"
+      :loading="actionLoading"
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Remove <strong class="font-mono">{{ deleting?.phone }}</strong> from the list?
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Remove" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+      Remove <strong class="font-mono">{{ deleting?.phone }}</strong> from the list?
+    </ConfirmDeleteDialog>
 
     <!-- Bulk delete -->
-    <Dialog v-model:visible="showBulkDelete" modal header="Remove selected" :style="{ width: '440px' }">
-      <p class="text-sm text-gray-700">
-        Remove <strong>{{ selectedIds.length }}</strong> number(s) from the list?
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showBulkDelete = false" />
-        <Button label="Remove" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmBulkDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      v-model:visible="showBulkDelete"
+      header="Remove selected"
+      confirm-label="Remove"
+      :loading="actionLoading"
+      @confirm="confirmBulkDelete"
+    >
+      Remove <strong>{{ selectedIds.length }}</strong> number(s) from the list?
+    </ConfirmDeleteDialog>
 
     <!-- Delete everything matching the filters -->
-    <Dialog v-model:visible="showDeleteAll" modal header="Delete filtered numbers" :style="{ width: '480px' }">
-      <p class="text-sm text-gray-700">
-        <!-- The exact COUNT only: if it failed, the paginator's total is an
-             estimate, and a destructive dialog must not quote one. -->
-        This permanently deletes
-        <strong v-if="recordTotal !== null">{{ recordTotal.toLocaleString() }}</strong>
-        <template v-else>every</template> number(s) —
-        everything matching the filters currently applied, not just this page. There is no trash to
-        restore from.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showDeleteAll = false" />
-        <Button label="Delete them" icon="pi pi-trash" severity="danger" :loading="actionLoading" @click="confirmDeleteAll" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      v-model:visible="showDeleteAll"
+      header="Delete filtered numbers"
+      confirm-label="Delete them"
+      :loading="actionLoading"
+      @confirm="confirmDeleteAll"
+    >
+      <!-- The exact COUNT only: if it failed, the paginator's total is an estimate, and a destructive dialog must not quote one. --> This permanently deletes <strong v-if="recordTotal !== null">{{ recordTotal.toLocaleString() }}</strong> <template v-else>every</template> number(s) — everything matching the filters currently applied, not just this page. There is no trash to restore from.
+    </ConfirmDeleteDialog>
 
     <!-- Import: confirm before uploading -->
     <Dialog

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import DataTable from 'primevue/datatable'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import Column from 'primevue/column'
 import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
@@ -240,30 +241,24 @@ onMounted(load)
       </template>
     </Dialog>
 
-    <Dialog
+    <ConfirmDeleteDialog
       :visible="deleting !== null"
-      modal
       header="Delete tag"
-      :style="{ width: '440px' }"
+      :loading="deleteLoading"
       @update:visible="deleting = null"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong
-        >?
-      </p>
+      <p class="mb-2">Delete <strong>{{ deleting?.name }}</strong>?</p>
       <!--
         Said plainly, because the opposite is the natural fear: deleting a tag
-        is not deleting a list.
+        is not deleting a list. Not the dialog's `note`, which takes a plain
+        string and cannot hold the count.
       -->
-      <p class="mt-2 text-sm text-gray-500">
+      <p class="text-xs text-gray-500">
         The {{ (deleting?.counts.total ?? 0).toLocaleString() }} address(es) carrying it stay on
         their lists — only the label goes. Any schedule filtering by this tag will go back to
         mailing its whole list.
       </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    </ConfirmDeleteDialog>
   </div>
 </template>

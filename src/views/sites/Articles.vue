@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BylineFields from '@/components/BylineFields.vue'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { BylineValue } from '@/components/BylineFields.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -930,10 +931,13 @@ onMounted(async () => {
       </template>
     </Dialog>
 
-    <Dialog :visible="deleting !== null" modal :header="articleType === 'news' ? 'Delete news post' : 'Delete guide'" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.title }}</strong>?
-      </p>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      :header="articleType === 'news' ? 'Delete news post' : 'Delete guide'"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      <p class="mb-2">Delete <strong>{{ deleting?.title }}</strong>?</p>
       <!-- News is deleted for good; the backend keeps only its URL, which
            answers 410 Gone, and unwraps links to it (NewsRemovalService). -->
       <p v-if="articleType === 'news'" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -945,10 +949,6 @@ onMounted(async () => {
         This guide is published. Its URL will start returning 404 — add a redirect first if anything
         links to it.
       </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    </ConfirmDeleteDialog>
   </div>
 </template>

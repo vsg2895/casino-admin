@@ -24,6 +24,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import { asLocalDateTime, browserTimezone } from '@/utils/dayFilters'
 import * as api from '@/api/forum'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { handPageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
 import type { ForumAdminSection, ForumArticle, ForumArticleStatus, ForumCasinoOption } from '@shared/types/community-forum'
@@ -307,15 +308,28 @@ async function quickToggle(row: ForumArticle, field: 'pinned' | 'locked'): Promi
   }
 }
 
-async function remove(row: ForumArticle): Promise<void> {
-  if (siteId.value === null) return
-  if (!confirm(`Delete “${row.title}” and its ${row.posts_count} post(s)?`)) return
+/*
+ * Asked in OUR dialog rather than window.confirm(), whose buttons come out in
+ * the OS language and which blocks the page while the request runs. The post
+ * count is the part worth seeing: a discussion takes its replies with it.
+ */
+const deleting = ref<ForumArticle | null>(null)
+const deleteBusy = ref(false)
+
+async function confirmRemove(): Promise<void> {
+  const row = deleting.value
+  if (siteId.value === null || row === null) return
+
+  deleteBusy.value = true
   try {
     const res = await api.deleteArticle(siteId.value, row.id)
+    deleting.value = null
     await load()
     toast.add({ severity: 'success', summary: res.message, life: 4000 })
   } catch {
     toast.add({ severity: 'error', summary: 'Could not delete that discussion', life: 4000 })
+  } finally {
+    deleteBusy.value = false
   }
 }
 
@@ -465,7 +479,7 @@ onMounted(async () => {
           <div class="flex gap-1">
             <Button size="small" text icon="pi pi-comment" v-tooltip.top="'Reply as the team'" @click="openReply(data)" />
             <Button size="small" text icon="pi pi-pencil" @click="open(data)" />
-            <Button size="small" text severity="danger" icon="pi pi-trash" @click="remove(data)" />
+            <Button size="small" text severity="danger" icon="pi pi-trash" @click="deleting = data" />
           </div>
         </template>
       </Column>
@@ -564,6 +578,19 @@ onMounted(async () => {
         <Button label="Save" :loading="saving" :disabled="!form.title || !form.body || !form.forum_category_id" @click="save" />
       </template>
     </Dialog>
+
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete discussion"
+      :loading="deleteBusy"
+      note="This cannot be undone. Its replies go with it."
+      @update:visible="deleting = null"
+      @confirm="confirmRemove"
+    >
+      Delete <strong>{{ deleting?.title }}</strong> and its
+      <strong>{{ deleting?.posts_count ?? 0 }}</strong>
+      post{{ (deleting?.posts_count ?? 0) === 1 ? '' : 's' }}?
+    </ConfirmDeleteDialog>
   </div>
 </template>
 

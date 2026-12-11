@@ -15,6 +15,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import { useSitesStore } from '@/stores/sitesStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import * as api from '@/api/emailSchedules'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import * as sendgridApi from '@/api/sendgridKeys'
@@ -1142,14 +1143,14 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Delete confirm -->
-    <Dialog :visible="deleting !== null" modal header="Delete schedule" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete this schedule for <strong>{{ deleting?.site?.name }}</strong>? This stops future sends. It cannot be undone.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deletingLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete schedule"
+      :loading="deletingLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete this schedule for <strong>{{ deleting?.site?.name }}</strong>? This stops future sends. It cannot be undone.
+    </ConfirmDeleteDialog>
   </div>
 </template>

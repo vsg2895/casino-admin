@@ -13,6 +13,7 @@ import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import { useCasinosStore } from '@/stores/casinosStore'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import * as casinosApi from '@/api/casinos'
 import * as attachmentsApi from '@/api/casinoAttachments'
@@ -432,41 +433,25 @@ async function onProfileFileChosen(event: Event): Promise<void> {
     </div>
 
     <!-- Delete single confirm -->
-    <Dialog
+    <ConfirmDeleteDialog
       v-model:visible="showDeleteConfirm"
-      modal
       header="Delete Casino"
-      :style="{ width: '400px' }"
+      :loading="deleteLoading"
+      @confirm="confirmDelete"
     >
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deletingCasino?.name }}</strong>? This will remove all site attachments.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showDeleteConfirm = false" />
-        <Button label="Delete" severity="danger" :loading="deleteLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+      Delete <strong>{{ deletingCasino?.name }}</strong>? This will remove all site attachments.
+    </ConfirmDeleteDialog>
 
     <!-- Bulk delete confirm -->
-    <Dialog
+    <ConfirmDeleteDialog
       v-model:visible="showBulkDeleteConfirm"
-      modal
       header="Delete Selected Casinos"
-      :style="{ width: '400px' }"
+      confirm-label="Delete All"
+      :loading="bulkDeleteLoading"
+      @confirm="confirmBulkDelete"
     >
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ selected.length }}</strong> casino(s)? All site attachments will be removed.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="showBulkDeleteConfirm = false" />
-        <Button
-          label="Delete All"
-          severity="danger"
-          :loading="bulkDeleteLoading"
-          @click="confirmBulkDelete"
-        />
-      </template>
-    </Dialog>
+      Delete <strong>{{ selected.length }}</strong> casino(s)? All site attachments will be removed.
+    </ConfirmDeleteDialog>
 
     <!-- Bulk attach dialog -->
     <Dialog

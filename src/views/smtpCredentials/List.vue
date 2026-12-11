@@ -12,6 +12,7 @@ import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/smtpCredentials'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import * as receiversApi from '@/api/mailgunReceivers'
 import type {
   SmtpCredential,
@@ -663,16 +664,15 @@ const settingsDraft = computed(() => settings.value!)
     </Dialog>
 
     <!-- Delete confirm -->
-    <Dialog :visible="deleting !== null" modal header="Delete SMTP server" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong>? Its send history goes with it. The receiver
-        list itself is shared and is not affected.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deletingLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete SMTP server"
+      :loading="deletingLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete <strong>{{ deleting?.name }}</strong>? Its send history goes with it. The receiver list itself is shared and is not affected.
+    </ConfirmDeleteDialog>
 
     <!-- Receivers & message. No credential picker: the row that opened this
          dialog is the sender. -->

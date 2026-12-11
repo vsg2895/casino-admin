@@ -13,6 +13,7 @@ import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/sendgridKeys'
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { sendgridReceiverCampaign, sendgridReceiverList } from '@/api/sendgridReceivers'
 import ReceiverSettingsDialog from '@/components/receivers/ReceiverSettingsDialog.vue'
 import { listEmailTemplateTypes } from '@/api/emailTemplateTypes'
@@ -531,15 +532,15 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Delete confirm -->
-    <Dialog :visible="deleting !== null" modal header="Delete SendGrid key" :style="{ width: '420px' }" @update:visible="deleting = null">
-      <p class="text-sm text-gray-700">
-        Delete <strong>{{ deleting?.name }}</strong>? Any schedule using it will fall back to needing a new key before it can send.
-      </p>
-      <template #footer>
-        <Button label="Cancel" text @click="deleting = null" />
-        <Button label="Delete" severity="danger" :loading="deletingLoading" @click="confirmDelete" />
-      </template>
-    </Dialog>
+    <ConfirmDeleteDialog
+      :visible="deleting !== null"
+      header="Delete SendGrid key"
+      :loading="deletingLoading"
+      @update:visible="deleting = null"
+      @confirm="confirmDelete"
+    >
+      Delete <strong>{{ deleting?.name }}</strong>? Any schedule using it will fall back to needing a new key before it can send.
+    </ConfirmDeleteDialog>
 
     <!-- Reset send counters confirm. Warns about the cooldown, because that is
          the consequence people do not expect from "clear a column". -->
