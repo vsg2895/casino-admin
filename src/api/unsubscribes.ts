@@ -1,12 +1,12 @@
 import client from './client'
 import { downloadFile } from './download'
 import type { SimplePaginatedResponse } from '@shared/types/pagination'
-import type { Unsubscribe, UnsubscribeType } from '@shared/types/unsubscribe'
+import type { Unsubscribe, UnsubscribeFilterType } from '@shared/types/unsubscribe'
 
 export interface UnsubscribeFilters {
   page?: number
   site_id?: number
-  type?: UnsubscribeType
+  type?: UnsubscribeFilterType
   search?: string
 }
 
@@ -30,6 +30,24 @@ export function exportUnsubscribes(params?: Omit<UnsubscribeFilters, 'page' | 's
   return downloadFile(`/admin/unsubscribes/export${qs ? `?${qs}` : ''}`, 'unsubscribes.csv')
 }
 
-export function deleteUnsubscribe(id: number): Promise<void> {
-  return client.delete(`/admin/unsubscribes/${id}`).then(() => undefined)
+// `key` is `source:id` — see the Unsubscribe type. An opt-out lives in the
+// store its list owns, so the key is what says which one to clear.
+export function deleteUnsubscribe(key: string): Promise<void> {
+  return client.delete(`/admin/unsubscribes/${encodeURIComponent(key)}`).then(() => undefined)
+}
+
+/**
+ * Clear many opt-outs at once.
+ *
+ * Two modes, never both: the rows the operator ticked, or everything the
+ * current filters match. The second sends the FILTERS rather than a list of
+ * thousands of keys — the server re-runs them, so what is cleared is what
+ * matches at that moment.
+ */
+export function bulkDeleteUnsubscribes(
+  payload: { keys: string[] } | ({ all: true } & Omit<UnsubscribeFilters, 'page'>),
+): Promise<number> {
+  return client
+    .post<{ cleared: number }>('/admin/unsubscribes/bulk-delete', payload)
+    .then((r) => r.data.cleared)
 }

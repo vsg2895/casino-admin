@@ -11,10 +11,16 @@ import Paginator, { type PageState } from 'primevue/paginator'
 import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import { useSitesStore } from '@/stores/sitesStore'
-import { listUnsubscribes, countUnsubscribes, exportUnsubscribes, deleteUnsubscribe } from '@/api/unsubscribes'
+import {
+  listUnsubscribes,
+  countUnsubscribes,
+  exportUnsubscribes,
+  deleteUnsubscribe,
+  bulkDeleteUnsubscribes,
+} from '@/api/unsubscribes'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
-import type { Unsubscribe, UnsubscribeType } from '@shared/types/unsubscribe'
+import type { Unsubscribe, UnsubscribeType, UnsubscribeFilterType } from '@shared/types/unsubscribe'
 
 const sitesStore = useSitesStore()
 const toast = useToast()
@@ -26,39 +32,75 @@ const perPage = ref(50)
 const first = ref(0) // paginator offset
 
 const siteId = ref<number | null>(null)
-const type = ref<UnsubscribeType | null>(null)
+const type = ref<UnsubscribeFilterType | null>(null)
 const search = ref('')
 
 const exporting = ref(false)
 const deleting = ref<Unsubscribe | null>(null)
 const actionLoading = ref(false)
 
+// Ticked rows. Keyed by `key` (source:id) and NOT by id: the feed unions five
+// tables, so id 7 exists in several of them and would tick unrelated people.
+const selected = ref<Unsubscribe[]>([])
+
+// Which bulk clear the dialog is confirming: the ticked rows, or everything
+// the current filters match.
+const bulkMode = ref<'selected' | 'all' | null>(null)
+
 const siteOptions = computed(() => [
   { label: 'All sites', value: null },
   ...sitesStore.sites.map((s) => ({ label: `${s.name} (${s.domain})`, value: s.id })),
 ])
 
-const typeOptions: { label: string; value: UnsubscribeType | null }[] = [
+// `receivers` groups the three credential lists — an operator hunting an
+// opt-out thinks "a receiver", not "the SendGrid one".
+const typeOptions: { label: string; value: UnsubscribeFilterType | null }[] = [
   { label: 'All', value: null },
   { label: 'Subscription', value: 'subscription' },
   { label: 'Verify', value: 'verify' },
   { label: 'Promotion', value: 'promotion' },
   { label: 'After verification', value: 'promotion_after_verification' },
+  { label: 'Warmup', value: 'warmup' },
+  { label: 'Receivers', value: 'receivers' },
 ]
 
-// The template each opt-out is attributed to — its display label and tag colour.
+// The template or list each opt-out belongs to — its label and tag colour.
 const TYPE_LABELS: Record<UnsubscribeType, string> = {
   subscription: 'Subscription',
   promotion: 'Promotion',
   verify: 'Verify',
   promotion_after_verification: 'After verification',
+  warmup: 'Warmup',
+  mailgun_receiver: 'Receivers · Mailgun',
+  sendgrid_receiver: 'Receivers · SendGrid',
+  unione_receiver: 'Receivers · UniOne',
 }
 
-const TYPE_SEVERITY: Record<UnsubscribeType, 'info' | 'warn' | 'secondary' | 'success'> = {
+const TYPE_SEVERITY: Record<UnsubscribeType, 'info' | 'warn' | 'secondary' | 'success' | 'contrast' | 'danger'> = {
   subscription: 'info',
   promotion: 'warn',
   verify: 'secondary',
   promotion_after_verification: 'success',
+  warmup: 'contrast',
+  mailgun_receiver: 'danger',
+  sendgrid_receiver: 'danger',
+  unione_receiver: 'danger',
+}
+
+// What clearing this particular row actually does. The three stores undo
+// different things, and an operator is entitled to be told which.
+function clearEffect(row: Unsubscribe): string {
+  switch (row.source) {
+    case 'warmup':
+      return 'puts the address back on the warmup list, so warmup runs may contact it again'
+    case 'mailgun_receiver':
+    case 'sendgrid_receiver':
+      return 'reactivates the receiver and releases its unsubscribe suppression, so campaigns may contact it again'
+    case 'unione_receiver':
+      return 'sets the receiver back to active, so UniOne sends may contact it again'
+    default:
+      return 'lets that address receive this site’s email again — opt-out is global, so every stream resumes'
+  }
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -69,21 +111,25 @@ function formatDate(iso: string | null | undefined): string {
 // so the paginated query stays free of counting work as this table grows.
 const recordTotal = ref<number | null>(null)
 
+// One filter object drives the listing, the count, the export and "clear all
+// matching", so the four can never disagree.
+function filters() {
+  return {
+    site_id: siteId.value ?? undefined,
+    type: type.value ?? undefined,
+    search: search.value.trim() || undefined,
+  }
+}
+
 async function reload(): Promise<void> {
   loading.value = true
   try {
     const page = Math.floor(first.value / perPage.value) + 1
-    // One filter object drives both calls, so the badge can never disagree with
-    // the rows on screen. They run concurrently — the count never delays the list.
-    const filters = {
-      site_id: siteId.value ?? undefined,
-      type: type.value ?? undefined,
-      search: search.value.trim() || undefined,
-    }
+    const f = filters()
     const [res, count] = await Promise.all([
-      listUnsubscribes({ page, ...filters }),
+      listUnsubscribes({ page, ...f }),
       // Never fatal — a failed count must not take the listing down with it.
-      countUnsubscribes(filters).catch(() => null),
+      countUnsubscribes(f).catch(() => null),
     ])
     items.value = res.data
     // The listing carries no total (simple-paginated); the COUNT sizes the pager.
@@ -115,8 +161,8 @@ async function confirmDelete(): Promise<void> {
   if (!deleting.value) return
   actionLoading.value = true
   try {
-    await deleteUnsubscribe(deleting.value.id)
-    toast.add({ severity: 'success', summary: 'Cleared', detail: 'Opt-out removed — the address may receive this stream again.', life: 3000 })
+    await deleteUnsubscribe(deleting.value.key)
+    toast.add({ severity: 'success', summary: 'Cleared', detail: 'Opt-out removed — the address may be contacted again.', life: 3000 })
     deleting.value = null
     await reload()
   } catch {
@@ -126,16 +172,48 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+async function confirmBulk(): Promise<void> {
+  if (bulkMode.value === null) return
+  actionLoading.value = true
+  try {
+    const cleared =
+      bulkMode.value === 'all'
+        ? // Filters, not keys: the set can run to thousands, and the server
+          // re-runs them so what is cleared is what matches now.
+          await bulkDeleteUnsubscribes({ all: true, ...filters() })
+        : await bulkDeleteUnsubscribes({ keys: selected.value.map((row) => row.key) })
+
+    toast.add({
+      severity: 'success',
+      summary: 'Cleared',
+      detail: `${cleared} opt-out${cleared === 1 ? '' : 's'} cleared — those addresses may be contacted again.`,
+      life: 4000,
+    })
+    bulkMode.value = null
+    selected.value = []
+    first.value = 0
+    await reload()
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to clear the selected opt-outs.', life: 4000 })
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 // Reset to first page whenever a filter changes; debounce the search box.
+// Selection is dropped with it: rows the operator can no longer see are rows
+// they did not knowingly leave ticked.
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch([siteId, type], () => {
   first.value = 0
+  selected.value = []
   reload()
 })
 watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     first.value = 0
+    selected.value = []
     reload()
   }, 400)
 })
@@ -153,7 +231,8 @@ onMounted(async () => {
       <div>
         <h2 class="text-lg font-semibold text-gray-900">Unsubscribes</h2>
         <p class="text-sm text-gray-500">
-          Addresses that opted out of a stream. Clearing a row lets that address receive the stream again.
+          Every opt-out on the platform: the four subscriber templates, the warmup list and the
+          receiver lists. Clearing a row lets that address be contacted again.
         </p>
       </div>
       <RecordCount label="Total Unsubscribes" :total="recordTotal" :loading="loading" />
@@ -168,15 +247,43 @@ onMounted(async () => {
           <InputText v-model="search" placeholder="Search email…" class="w-64" />
         </span>
       </div>
-      <Button label="Export CSV" icon="pi pi-download" outlined size="small" :loading="exporting" :disabled="total === 0" @click="doExport" />
+      <div class="flex items-center gap-2">
+        <Button
+          v-if="selected.length > 0"
+          :label="`Clear ${selected.length} selected`"
+          icon="pi pi-times-circle"
+          severity="danger"
+          outlined
+          size="small"
+          @click="bulkMode = 'selected'"
+        />
+        <Button
+          label="Clear all matching"
+          icon="pi pi-trash"
+          severity="danger"
+          text
+          size="small"
+          :disabled="(recordTotal ?? 0) === 0"
+          @click="bulkMode = 'all'"
+        />
+        <Button label="Export CSV" icon="pi pi-download" outlined size="small" :loading="exporting" :disabled="total === 0" @click="doExport" />
+      </div>
     </div>
+
+    <!-- A site filter hides the receiver lists; say so rather than leave the
+         operator wondering where they went. -->
+    <p v-if="siteId !== null" class="text-xs text-gray-500">
+      Receiver lists belong to a sending credential rather than a site, so they are not shown while a
+      site is selected. Warmup addresses are listed under the site whose template they last received.
+    </p>
 
     <!-- Table -->
     <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
       <DataTable
+        v-model:selection="selected"
         :value="items"
         :loading="loading"
-        data-key="id"
+        data-key="key"
         striped-rows
         :pt="{ root: { class: 'text-sm' } }"
       >
@@ -184,13 +291,15 @@ onMounted(async () => {
           <div class="py-10 text-center text-sm text-gray-400">No unsubscribes match these filters.</div>
         </template>
 
+        <Column selection-mode="multiple" :style="{ width: '48px' }" />
+
         <Column field="email" header="Email address">
           <template #body="{ data }: { data: Unsubscribe }">
             <span class="text-gray-900">{{ data.email }}</span>
           </template>
         </Column>
 
-        <Column header="Template" :style="{ width: '170px' }">
+        <Column header="Template" :style="{ width: '200px' }">
           <template #body="{ data }: { data: Unsubscribe }">
             <Tag :severity="TYPE_SEVERITY[data.type]" :value="TYPE_LABELS[data.type]" />
           </template>
@@ -198,7 +307,10 @@ onMounted(async () => {
 
         <Column header="Site" :style="{ width: '200px' }">
           <template #body="{ data }: { data: Unsubscribe }">
-            <span class="text-gray-700">{{ data.site?.name ?? '—' }}</span>
+            <span v-if="data.site" class="text-gray-700">{{ data.site.name }}</span>
+            <span v-else class="text-gray-400" v-tooltip="'This list belongs to a sending credential, not to a site'">
+              Global list
+            </span>
           </template>
         </Column>
 
@@ -224,16 +336,46 @@ onMounted(async () => {
       />
     </div>
 
-    <!-- Clear opt-out confirm -->
-    <Dialog :visible="deleting !== null" modal header="Clear opt-out" :style="{ width: '440px' }" @update:visible="deleting = null">
+    <!-- Clear one opt-out -->
+    <Dialog :visible="deleting !== null" modal header="Clear opt-out" :style="{ width: '460px' }" @update:visible="deleting = null">
       <p class="text-sm text-gray-700">
         Clear the <strong>{{ deleting ? TYPE_LABELS[deleting.type] : '' }}</strong> opt-out for
-        <strong>{{ deleting?.email }}</strong>? Because opt-out is global, clearing it lets them
-        receive email again.
+        <strong>{{ deleting?.email }}</strong>? This {{ deleting ? clearEffect(deleting) : '' }}.
       </p>
       <template #footer>
         <Button label="Cancel" text @click="deleting = null" />
         <Button label="Clear opt-out" severity="danger" :loading="actionLoading" @click="confirmDelete" />
+      </template>
+    </Dialog>
+
+    <!-- Clear many -->
+    <Dialog
+      :visible="bulkMode !== null"
+      modal
+      :header="bulkMode === 'all' ? 'Clear every matching opt-out' : 'Clear selected opt-outs'"
+      :style="{ width: '480px' }"
+      @update:visible="bulkMode = null"
+    >
+      <p v-if="bulkMode === 'all'" class="text-sm text-gray-700">
+        Clear <strong>all {{ recordTotal ?? 0 }}</strong> opt-outs matching the current filters?
+        Every one of those addresses may be contacted again, across whichever list recorded it.
+      </p>
+      <p v-else class="text-sm text-gray-700">
+        Clear the <strong>{{ selected.length }}</strong> selected opt-out{{ selected.length === 1 ? '' : 's' }}?
+        Those addresses may be contacted again, across whichever list recorded each one.
+      </p>
+      <p class="mt-3 text-xs text-gray-500">
+        This cannot be undone from here. A person who opted out and is then mailed again is a
+        complaint, so clear only opt-outs you know to be mistakes or test data.
+      </p>
+      <template #footer>
+        <Button label="Cancel" text @click="bulkMode = null" />
+        <Button
+          :label="bulkMode === 'all' ? `Clear all ${recordTotal ?? 0}` : `Clear ${selected.length}`"
+          severity="danger"
+          :loading="actionLoading"
+          @click="confirmBulk"
+        />
       </template>
     </Dialog>
   </div>
