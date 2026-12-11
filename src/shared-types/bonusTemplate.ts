@@ -94,14 +94,15 @@ export interface BonusTemplate extends BonusTemplateMessage {
   site_id: number
   site?: { id: number; name: string; slug: string; domain: string } | null
 
-  bonus_id: number | null
-  /** Null once the offer has been deleted; the snapshot still renders. */
-  bonus?: {
+  /** The casino this campaign advertises — its bonus line is the offer. */
+  casino_id: number | null
+  /** Null once the casino has been deleted; the snapshot still renders. */
+  casino?: {
     id: number
-    title: string
+    name: string
     slug: string
-    /** Which casino's bonus — titles repeat across brands. */
-    casino?: { id: number; name: string } | null
+    /** `casinos.bonuses` — "60% + 260 FS", what the campaign is about. */
+    bonuses: string | null
   } | null
 
   /** The frozen offer, as the `{{bonus_*}}` placeholders will resolve. */
@@ -157,7 +158,7 @@ export interface BonusTemplate extends BonusTemplateMessage {
 export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   name?: string
   site_id?: number
-  bonus_id?: number | null
+  casino_id?: number | null
   from_name?: string
   from_email?: string
   audience?: BonusTemplateAudience
@@ -171,7 +172,7 @@ export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage
 /** What the live-preview pane posts — every copy field optional. */
 export interface PreviewBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   site_id: number
-  bonus_id?: number | null
+  casino_id?: number | null
   from_name?: string | null
   from_email?: string | null
 }
@@ -190,31 +191,25 @@ export interface SendTestBonusTemplatePayload extends PreviewBonusTemplatePayloa
   from_email: string
 }
 
-/** A bonus the builder may choose: everything EXCEPT special offers. */
-export interface BonusTemplateBonusOption {
+/** A casino the builder may choose: the active ones, by name. */
+export interface BonusTemplateCasinoOption {
   id: number
-  title: string
+  name: string
   slug: string
-  bonus_category?: { id: number; name: string; slug: string } | null
-  casino?: { id: number; name: string } | null
-  /**
-   * The bonus's own artwork, absolute (banner image, then the square one,
-   * then empty). The editor drops it into the campaign's banner field the
-   * moment this bonus is picked.
-   */
-  banner_image_url: string
+  /** `casinos.bonuses` — the headline bonus the campaign advertises. */
   bonuses: string | null
-  bonus_code: string | null
-  wagering_requirement: string | null
-  min_deposit: string | null
-  max_cashout: string | null
-  expires_at: string | null
   /**
-   * The CASINO's link for the branding site passed as `site_id`, never the
-   * offer's own `affiliate_url` — that is what the campaign sends. Always a
-   * string; empty when neither the brand, the casino nor the offer has one.
+   * The link the campaign will send: this brand's `casino_site` override for
+   * the `site_id` passed, else the casino's own. Always a string; empty when
+   * neither carries one.
    */
   affiliate_url: string
+  /**
+   * The casino's own artwork, absolute (banner image, then the square one,
+   * then empty). The editor drops it into the campaign's banner field the
+   * moment this casino is picked.
+   */
+  banner_image_url: string
   active: boolean
 }
 

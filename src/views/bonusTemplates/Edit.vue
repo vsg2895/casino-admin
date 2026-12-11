@@ -45,7 +45,7 @@ import { useSitesStore } from '@/stores/sitesStore'
 import type {
   BonusTemplate,
   BonusTemplateAudience,
-  BonusTemplateBonusOption,
+  BonusTemplateCasinoOption,
   BonusTemplateMessage,
   BonusTemplateOfferTerm,
   BonusTemplateScope,
@@ -69,7 +69,7 @@ const saving = ref(false)
 const fieldErrors = ref<Record<string, string>>({})
 
 const stored = ref<BonusTemplate | null>(null)
-const bonuses = ref<BonusTemplateBonusOption[]>([])
+const casinos = ref<BonusTemplateCasinoOption[]>([])
 
 // Live preview
 const previewHtml = ref('')
@@ -126,7 +126,7 @@ const BONUS_PLACEHOLDERS = [
 const form = reactive<{
   name: string
   site_id: number | null
-  bonus_id: number | null
+  casino_id: number | null
   from_name: string
   from_email: string
   /*
@@ -154,7 +154,7 @@ const form = reactive<{
 }>({
   name: '',
   site_id: null,
-  bonus_id: null,
+  casino_id: null,
   from_name: '',
   from_email: '',
   subject: '',
@@ -239,32 +239,31 @@ const siteOptions = computed(() =>
  * titles repeat across brands ("Daily Cashback" exists on half of them), so
  * the casino is usually how an operator knows which offer they mean.
  */
-interface BonusOptionRow {
+interface CasinoOptionRow {
   label: string
   value: number | null
-  title: string
-  casino: string | null
-  category: string | null
+  name: string
+  bonus: string | null
 }
 
-const bonusOptions = computed<BonusOptionRow[]>(() => [
+const casinoOptions = computed<CasinoOptionRow[]>(() => [
   {
-    label: 'No bonus — write the offer by hand',
+    label: 'No casino — write the offer by hand',
     value: null,
-    title: 'No bonus — write the offer by hand',
-    casino: null,
-    category: null,
+    name: 'No casino — write the offer by hand',
+    bonus: null,
   },
-  ...bonuses.value.map((b): BonusOptionRow => {
-    const casino = b.casino?.name ?? null
-    const category = b.bonus_category?.name ?? null
+  ...casinos.value.map((c): CasinoOptionRow => {
+    const bonus = c.bonuses === null || c.bonuses.trim() === '' ? null : c.bonuses.trim()
 
     return {
-      label: [b.title, casino, category].filter((part) => part !== null).join(' — '),
-      value: b.id as number | null,
-      title: b.title,
-      casino,
-      category,
+      // The bonus line is IN the label because PrimeVue's filter searches the
+      // label and nothing else — an operator who remembers "260 FS" and not
+      // which brand ran it should still find the row.
+      label: [c.name, bonus].filter((part) => part !== null).join(' — '),
+      value: c.id as number | null,
+      name: c.name,
+      bonus,
     }
   }),
 ])
@@ -272,47 +271,53 @@ const bonusOptions = computed<BonusOptionRow[]>(() => [
 /**
  * The row behind the current value, for the collapsed field.
  *
- * `null` deliberately resolves to nothing rather than to the "No bonus" row:
+ * `null` deliberately resolves to nothing rather than to the "No casino" row:
  * PrimeVue treats an empty model as unselected and shows the placeholder, and
  * the field should keep saying that.
  */
-const pickedOption = computed<BonusOptionRow | null>(() =>
-  form.bonus_id === null
+const pickedOption = computed<CasinoOptionRow | null>(() =>
+  form.casino_id === null
     ? null
-    : (bonusOptions.value.find((o) => o.value === form.bonus_id) ?? null),
+    : (casinoOptions.value.find((o) => o.value === form.casino_id) ?? null),
 )
 
-/** The offer currently picked, for the field table under the picker. */
-const pickedBonus = computed(
-  () => bonuses.value.find((b) => b.id === form.bonus_id) ?? null,
+/** The casino currently picked, for the field table under the picker. */
+const pickedCasino = computed(
+  () => casinos.value.find((c) => c.id === form.casino_id) ?? null,
 )
 
 /**
  * What the `{{bonus_*}}` placeholders will actually resolve to.
  *
- * Read from the SAVED snapshot when there is one, and from the live offer only
- * for a campaign that does not exist yet — which is exactly the rule the server
- * applies. Showing the live offer for a saved campaign would promise values it
- * is not going to send.
+ * Read from the SAVED snapshot when there is one, and from the live casino
+ * only for a campaign that does not exist yet — which is exactly the rule the
+ * server applies. Showing the live casino for a saved campaign would promise
+ * values it is not going to send.
  */
 const snapshotRows = computed<{ label: string; placeholder: string; value: string }[]>(() => {
   const snap = stored.value?.bonus_snapshot
-  const live = pickedBonus.value
+  const live = pickedCasino.value
   const from = (key: string, liveValue: string | null | undefined): string => {
     if (!isNew.value && snap) return String((snap as Record<string, unknown>)[key] ?? '')
     return liveValue ?? ''
   }
 
   return [
-    { label: 'Title', placeholder: PH.bonusTitle, value: from('title', live?.title) },
-    { label: 'Amount', placeholder: PH.bonusAmount, value: from('bonuses', live?.bonuses) },
-    { label: 'Code', placeholder: PH.bonusCode, value: from('bonus_code', live?.bonus_code) },
-    { label: 'Wagering', placeholder: PH.bonusWagering, value: from('wagering_requirement', live?.wagering_requirement) },
-    { label: 'Min deposit', placeholder: PH.bonusMinDeposit, value: from('min_deposit', live?.min_deposit) },
-    { label: 'Max cashout', placeholder: PH.bonusMaxCashout, value: from('max_cashout', live?.max_cashout) },
-    { label: 'Expires', placeholder: PH.bonusExpiry, value: from('expires_at', live?.expires_at) },
-    // Named for what it is: the CASINO's link, resolved for this brand —
-    // not the offer's own affiliate_url. See BonusSnapshot::linkFor().
+    { label: 'Casino', placeholder: PH.bonusTitle, value: from('title', live?.name) },
+    // THE bonus line, straight off the casino's own edit page.
+    { label: 'Bonus', placeholder: PH.bonusAmount, value: from('bonuses', live?.bonuses) },
+    /*
+     * The five terms of a single OFFER. A casino's headline bonus carries
+     * none of them, so they resolve to empty — still listed, because a
+     * template written against {{bonus_code}} needs to see that it will
+     * render nothing, and the warning under this table names them.
+     */
+    { label: 'Code', placeholder: PH.bonusCode, value: from('bonus_code', null) },
+    { label: 'Wagering', placeholder: PH.bonusWagering, value: from('wagering_requirement', null) },
+    { label: 'Min deposit', placeholder: PH.bonusMinDeposit, value: from('min_deposit', null) },
+    { label: 'Max cashout', placeholder: PH.bonusMaxCashout, value: from('max_cashout', null) },
+    { label: 'Expires', placeholder: PH.bonusExpiry, value: from('expires_at', null) },
+    // The casino's link, resolved for this brand. See BonusSnapshot::linkFor().
     { label: 'Casino link', placeholder: PH.bonusUrl, value: from('affiliate_url', live?.affiliate_url) },
   ]
 })
@@ -328,7 +333,7 @@ const snapshotRows = computed<{ label: string; placeholder: string; value: strin
 const brandMoveRelinks = computed(
   () =>
     !isNew.value &&
-    form.bonus_id !== null &&
+    form.casino_id !== null &&
     stored.value !== null &&
     form.site_id !== stored.value.site_id,
 )
@@ -386,7 +391,7 @@ async function load(id: number): Promise<void> {
   Object.assign(form, {
     name: t.name,
     site_id: t.site_id,
-    bonus_id: t.bonus_id,
+    casino_id: t.casino_id,
     from_name: t.from_name,
     from_email: t.from_email,
     subject: t.subject,
@@ -443,7 +448,7 @@ async function prefillSender(): Promise<void> {
  * send.
  */
 async function loadBonusOptions(): Promise<void> {
-  bonuses.value = await api.listBonusTemplateBonuses(undefined, form.site_id)
+  casinos.value = await api.listBonusTemplateCasinos(undefined, form.site_id)
 }
 
 /**
@@ -455,21 +460,21 @@ async function loadBonusOptions(): Promise<void> {
  * the previous bonus's banner still sitting there, is replaced.
  */
 watch(
-  () => form.bonus_id,
+  () => form.casino_id,
   (next, previous) => {
     if (loading.value) return
 
     const current = form.hero_image_url.trim()
-    const previousBanner = bonuses.value.find((b) => b.id === previous)?.banner_image_url ?? ''
+    const previousBanner = casinos.value.find((c) => c.id === previous)?.banner_image_url ?? ''
 
     if (current !== '' && current !== previousBanner) return
 
-    form.hero_image_url = bonuses.value.find((b) => b.id === next)?.banner_image_url ?? ''
+    form.hero_image_url = casinos.value.find((c) => c.id === next)?.banner_image_url ?? ''
   },
 )
 
 /** The chosen bonus's artwork, when it has some and the field is not it. */
-const bonusBanner = computed(() => pickedBonus.value?.banner_image_url ?? '')
+const bonusBanner = computed(() => pickedCasino.value?.banner_image_url ?? '')
 
 const bannerDiffersFromBonus = computed(
   () => bonusBanner.value !== '' && form.hero_image_url.trim() !== bonusBanner.value,
@@ -488,7 +493,7 @@ function toPayload(): UpsertBonusTemplatePayload {
   const payload: UpsertBonusTemplatePayload = {
     name: form.name.trim(),
     site_id: form.site_id ?? undefined,
-    bonus_id: form.bonus_id,
+    casino_id: form.casino_id,
     from_name: form.from_name.trim(),
     from_email: form.from_email.trim(),
     ...messagePayload(),
@@ -523,7 +528,7 @@ async function refreshPreview(): Promise<void> {
     const res = await api.previewBonusTemplate(
       {
         site_id: form.site_id,
-        bonus_id: form.bonus_id,
+        casino_id: form.casino_id,
         from_name: form.from_name,
         from_email: form.from_email,
         ...messagePayload(),
@@ -689,7 +694,7 @@ async function sendTest(): Promise<void> {
             to: testEmail.value.trim(),
             name: testName.value.trim() || undefined,
             site_id: form.site_id,
-            bonus_id: form.bonus_id,
+            casino_id: form.casino_id,
             from_name: form.from_name,
             from_email: form.from_email.trim(),
             ...messagePayload(),
@@ -938,13 +943,13 @@ function err(field: string): string | undefined {
           </div>
         </section>
 
-        <!-- Bonus -->
+        <!-- Casino -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <div class="mb-1 flex items-center justify-between gap-3">
-            <h3 class="text-sm font-semibold text-gray-800">Bonus</h3>
+            <h3 class="text-sm font-semibold text-gray-800">Casino</h3>
             <Button
-              v-if="!isNew && stored?.bonus_id"
-              label="Refresh from bonus"
+              v-if="!isNew && stored?.casino_id"
+              label="Refresh from casino"
               icon="pi pi-refresh"
               size="small"
               text
@@ -952,69 +957,61 @@ function err(field: string): string | undefined {
             />
           </div>
           <p class="mb-3 text-xs text-gray-500">
-            Special offers are deliberately not listed — this builder is for the other bonus types.
+            Pick the brand this campaign advertises. Its <strong>Bonuses</strong> line — the one on
+            the casino's own edit page — is what the message's bonus fields resolve to.
           </p>
           <div class="space-y-3">
             <div>
-              <!-- Rendered in two lines rather than one long label: the
-                   casino is what identifies the offer, and a run-on
-                   "Title — Casino — Type" reads as one name. -->
+              <!-- Two lines rather than one long label: the name identifies
+                   the brand and the bonus line identifies the campaign, and a
+                   run-on "Name — 60% + 260 FS" reads as one string. -->
               <Select
-                v-model="form.bonus_id"
-                :options="bonusOptions"
+                v-model="form.casino_id"
+                :options="casinoOptions"
                 option-label="label"
                 option-value="value"
                 fluid
                 filter
-                filter-placeholder="Search by bonus or casino"
-                placeholder="Choose a bonus"
+                filter-placeholder="Search by casino or bonus"
+                placeholder="Choose a casino"
               >
                 <template #value="slot">
                   <span v-if="pickedOption === null" class="text-gray-400">
                     {{ slot.placeholder }}
                   </span>
                   <span v-else class="flex min-w-0 items-center gap-2">
-                    <span class="truncate text-gray-800">{{ pickedOption.title }}</span>
+                    <span class="truncate text-gray-800">{{ pickedOption.name }}</span>
                     <span
-                      v-if="pickedOption.casino"
+                      v-if="pickedOption.bonus"
                       class="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700"
                     >
-                      {{ pickedOption.casino }}
-                    </span>
-                    <span v-if="pickedOption.category" class="shrink-0 text-xs text-gray-500">
-                      {{ pickedOption.category }}
+                      {{ pickedOption.bonus }}
                     </span>
                   </span>
                 </template>
 
-                <template #option="{ option }: { option: BonusOptionRow }">
+                <template #option="{ option }: { option: CasinoOptionRow }">
                   <div class="min-w-0">
-                    <div class="truncate text-sm text-gray-800">{{ option.title }}</div>
-                    <div
-                      v-if="option.casino !== null || option.category !== null"
-                      class="mt-0.5 flex items-center gap-1.5 text-xs"
-                    >
-                      <span v-if="option.casino" class="font-medium text-indigo-600">
-                        {{ option.casino }}
-                      </span>
-                      <span v-if="option.casino && option.category" class="text-gray-300">·</span>
-                      <span v-if="option.category" class="text-gray-500">{{ option.category }}</span>
+                    <div class="truncate text-sm text-gray-800">{{ option.name }}</div>
+                    <div v-if="option.bonus" class="mt-0.5 truncate text-xs font-medium text-indigo-600">
+                      {{ option.bonus }}
                     </div>
+                    <div v-else class="mt-0.5 text-xs text-gray-400">No bonus line on this casino</div>
                   </div>
                 </template>
               </Select>
-              <p v-if="err('bonus_id')" class="mt-1 text-xs text-red-600">{{ err('bonus_id') }}</p>
+              <p v-if="err('casino_id')" class="mt-1 text-xs text-red-600">{{ err('casino_id') }}</p>
             </div>
 
             <Message v-if="stored?.bonus_is_stale" severity="warn" :closable="false" class="text-xs">
-              The offer has been edited since this campaign froze it. Recipients still receive the
-              frozen wording below — press <strong>Refresh from bonus</strong> to take the new
+              The casino has been edited since this campaign froze it. Recipients still receive the
+              frozen wording below — press <strong>Refresh from casino</strong> to take the new
               values for everyone not yet sent to.
             </Message>
 
             <!-- What each placeholder will actually resolve to. A dropdown of
                  titles alone makes this a guess. -->
-            <div v-if="form.bonus_id !== null" class="overflow-hidden rounded-lg border border-gray-200">
+            <div v-if="form.casino_id !== null" class="overflow-hidden rounded-lg border border-gray-200">
               <table class="w-full text-xs">
                 <tbody>
                   <tr v-for="row in snapshotRows" :key="row.placeholder" class="border-b border-gray-100 last:border-0">
@@ -1033,7 +1030,7 @@ function err(field: string): string | undefined {
               <strong>{{ brandName }}</strong>'s affiliate URL for this casino; everything else
               above stays frozen.
             </p>
-            <p v-if="form.bonus_id !== null && emptySnapshotFields.length > 0" class="text-xs text-gray-500">
+            <p v-if="form.casino_id !== null && emptySnapshotFields.length > 0" class="text-xs text-gray-500">
               Empty fields render as nothing at all — no placeholder text and no “N/A”. Avoid
               using {{ emptySnapshotFields.join(', ') }} in the copy, or fill them in on the offer.
             </p>

@@ -3,7 +3,7 @@ import type { ApiResponse } from '@shared/types/api'
 import type { SimplePaginatedResponse } from '@shared/types/pagination'
 import type {
   BonusTemplate,
-  BonusTemplateBonusOption,
+  BonusTemplateCasinoOption,
   BonusTemplateRecipientType,
   BonusTemplateSend,
   BonusTemplateSendStatus,
@@ -65,7 +65,7 @@ export function createBonusTemplate(
  * Save edits.
  *
  * Saving does NOT re-read the bonus. The snapshot is retaken only when
- * `bonus_id` changes value, so an offer edited elsewhere cannot rewrite copy
+ * `casino_id` changes value, so a casino edited elsewhere cannot rewrite copy
  * that has already been sent. `refreshBonusTemplateBonus` is the deliberate
  * way to take the new values.
  */
@@ -180,23 +180,23 @@ export function sendTestBonusTemplateDraft(
 }
 
 /**
- * The offers the builder may choose — everything EXCEPT special offers.
+ * The casinos the builder may choose — the active ones, by name.
  *
  * `siteId` is the campaign's branding site. It does not filter the list: it
- * decides each row's `affiliate_url`, which is the CASINO's link for that
- * brand, so the field table under the picker shows the link the campaign
+ * decides each row's `affiliate_url`, which is that brand's link for the
+ * casino, so the field table under the picker shows the link the campaign
  * would actually send.
  */
-export function listBonusTemplateBonuses(
+export function listBonusTemplateCasinos(
   search?: string,
   siteId?: number | null,
-): Promise<BonusTemplateBonusOption[]> {
+): Promise<BonusTemplateCasinoOption[]> {
   const params: Record<string, string | number> = {}
   if (search) params.search = search
   if (siteId != null) params.site_id = siteId
 
   return client
-    .get<ApiResponse<BonusTemplateBonusOption[]>>('/admin/bonus-templates/bonus-options', {
+    .get<ApiResponse<BonusTemplateCasinoOption[]>>('/admin/bonus-templates/casino-options', {
       params: Object.keys(params).length > 0 ? params : undefined,
     })
     .then((r) => r.data.data)

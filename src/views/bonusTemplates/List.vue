@@ -329,20 +329,20 @@ function formatDate(iso: string | null | undefined): string {
           </template>
         </Column>
 
-        <Column header="Bonus" :style="{ width: '200px' }">
+        <Column header="Casino" :style="{ width: '200px' }">
           <template #body="{ data }: { data: BonusTemplate }">
-            <template v-if="data.bonus">
-              <span class="text-gray-700">{{ data.bonus.title }}</span>
-              <!-- Which casino's bonus. Titles repeat across brands, so the
-                   title alone does not say which offer went out. -->
-              <p v-if="data.bonus.casino" class="text-xs text-indigo-600">
-                {{ data.bonus.casino.name }}
+            <template v-if="data.casino">
+              <span class="text-gray-700">{{ data.casino.name }}</span>
+              <!-- The bonus line itself: it is what the campaign advertises,
+                   and two campaigns on one brand are told apart by it. -->
+              <p v-if="data.casino.bonuses" class="text-xs text-indigo-600">
+                {{ data.casino.bonuses }}
               </p>
             </template>
             <!-- The snapshot still renders, so this is a note rather than a fault. -->
-            <span v-else-if="data.bonus_id === null" class="text-xs text-gray-400">None attached</span>
-            <span v-else class="text-xs text-amber-700">Offer deleted — frozen copy in use</span>
-            <p v-if="data.bonus_is_stale" class="mt-0.5 text-xs text-amber-700">Offer has changed since</p>
+            <span v-else-if="data.casino_id === null" class="text-xs text-gray-400">None attached</span>
+            <span v-else class="text-xs text-amber-700">Casino deleted — frozen copy in use</span>
+            <p v-if="data.bonus_is_stale" class="mt-0.5 text-xs text-amber-700">Bonus has changed since</p>
           </template>
         </Column>
 
