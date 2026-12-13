@@ -26,6 +26,13 @@ const toast = useToast()
 const siteId = Number(route.params.siteId)
 
 const siteName = ref('')
+/**
+ * This site's public origin — the host an uploaded hero image is written
+ * under, as `<siteUrl>/media/<path>`. The same value `{{site_url}}` resolves
+ * to when the mail is rendered (PromotionEmailService::context), so the image
+ * and the links in a sent email name one domain: this site's own.
+ */
+const siteUrl = ref('')
 const fromDomain = ref('example.com')
 const loading = ref(true)
 const saving = ref(false)
@@ -128,6 +135,7 @@ onMounted(async () => {
     buttonMax.value = tplRes.data.button_text_max_size ?? buttonMax.value
     buttonDefault.value = tplRes.data.button_text_default_size ?? buttonDefault.value
     siteName.value = siteRes.data.name
+    siteUrl.value = `https://${siteRes.data.domain}`
     await refreshPreview()
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load promotion email.', life: 5000 })
@@ -367,9 +375,11 @@ function err(field: string): string | undefined {
             <div>
               <OptionalBlockLabel label="Hero image URL (optional)" block="hero_image_url" v-model:hidden="form.hidden_blocks" remove-label="Remove image" />
               <!-- Upload, or paste a URL. Uploading stores the file on our
-                   own disk and writes OUR link here — see ImageUrlField. -->
+                   own disk and writes THIS SITE's link here — see
+                   ImageUrlField. -->
               <ImageUrlField
                 v-model="form.hero_image_url"
+                :site-url="siteUrl"
                 placeholder="https://…/banner.jpeg (or upload)"
                 preview-class="mt-2 max-h-28 w-full rounded-md border border-gray-200 object-cover"
               />

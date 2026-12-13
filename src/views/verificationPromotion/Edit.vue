@@ -93,6 +93,16 @@ const sendgridEnvAvailable = ref(false)
 const socialLinks = ref<VerificationPromotionSocialLink[]>([])
 
 /**
+ * The public origin this email is SENT AS — the fixed brand's (winpalack.com),
+ * not the subscriber's site, the same value {{site_url}} resolves to here.
+ *
+ * An uploaded hero image is written under it as `<brand>/media/<path>`, so the
+ * artwork in the inbox comes from the sending domain rather than from the API
+ * host every site shares. Served by the API so the brand stays one config key.
+ */
+const brandSiteUrl = ref('')
+
+/**
  * Only providers this server can actually send with.
  *
  * A provider with nothing behind it — Mailgun with no active key, SendGrid with
@@ -256,6 +266,7 @@ onMounted(async () => {
     buttonMax.value = tpl.button_text_max_size ?? buttonMax.value
     sendgridEnvAvailable.value = tpl.sendgrid_env_available
     socialLinks.value = tpl.social_links ?? []
+    brandSiteUrl.value = tpl.brand_site_url ?? ''
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load the promotion.', life: 5000 })
   }
@@ -666,8 +677,13 @@ function err(field: string): string | undefined {
                 v-model:hidden="form.hidden_blocks"
               />
               <!-- Upload, or paste a URL. Uploading stores the file on our
-                   own disk and writes OUR link here — see ImageUrlField. -->
-              <ImageUrlField v-model="form.hero_image_url" placeholder="https://… (or upload)" />
+                   own disk and writes the BRAND's link here — see
+                   ImageUrlField. -->
+              <ImageUrlField
+                v-model="form.hero_image_url"
+                :site-url="brandSiteUrl"
+                placeholder="https://… (or upload)"
+              />
               <p class="mt-1 text-xs text-gray-400">
                 Recommended <strong>600×300</strong>. The banner sits below the heading, so the message still
                 reads when a client blocks images.
@@ -1130,7 +1146,7 @@ function err(field: string): string | undefined {
         <!-- Per-site overrides. Saved on its own endpoint, not through this
              form's payload: the template above is global, and mixing the two
              would make "Save" ambiguous about what it was saving. -->
-        <SiteOverrides />
+        <SiteOverrides :brand-site-url="brandSiteUrl" />
       </div>
 
       <!-- ── Live preview ── -->

@@ -60,6 +60,11 @@ export interface VerificationPromotionEmail {
   // footer's Follow row shows (hidden with the `social_links` block). Managed on
   // the Social Links page; the editor never sends it back.
   social_links: VerificationPromotionSocialLink[]
+  // Read-only: the public origin this email is SENT AS — the fixed brand's, not
+  // the subscriber's site, the same value {{site_url}} resolves to. The editor
+  // writes an uploaded hero image under it (`<brand_site_url>/media/<path>`) so
+  // the artwork comes from the sending domain, not the shared API host.
+  brand_site_url: string
   // Read-only sizing bounds, so the admin input never hard-codes them.
   intro_text_min_size: number
   intro_text_max_size: number
@@ -160,6 +165,7 @@ export type UpdateVerificationPromotionEmailPayload = Omit<
   // Server-owned catalogue; the editor reads it but never sends it back.
   | 'optional_blocks'
   | 'social_links'
+  | 'brand_site_url'
   | 'intro_text_min_size'
   | 'intro_text_max_size'
   | 'intro_text_default_size'

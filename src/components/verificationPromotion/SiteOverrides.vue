@@ -28,6 +28,16 @@ import { useToast } from 'primevue/usetoast'
 import * as api from '@/api/verificationPromotion'
 import type { VerificationPromotionOverride } from '@/api/verificationPromotion'
 
+/**
+ * The origin an uploaded banner is written under.
+ *
+ * The BRAND's, not the overridden site's: this email carries one brand's name
+ * and one From address whichever site the subscriber confirmed on, so its
+ * artwork is served from that brand's domain too. A per-site override changes
+ * WHICH image a site shows, never who the mail is from.
+ */
+const props = defineProps<{ brandSiteUrl?: string | null }>()
+
 const toast = useToast()
 
 const rows = ref<VerificationPromotionOverride[]>([])
@@ -174,7 +184,7 @@ const draft = computed(() => current.value!)
         <label class="mb-1 block text-xs font-medium text-gray-600">Banner image</label>
         <!-- The same control the two template editors use, so "upload" means
              one thing on all three screens. -->
-        <ImageUrlField v-model="draft.hero_image_url" />
+        <ImageUrlField v-model="draft.hero_image_url" :site-url="props.brandSiteUrl" />
         <p v-if="err('hero_image_url')" class="mt-1 text-xs text-red-600">{{ err('hero_image_url') }}</p>
       </div>
 

@@ -150,9 +150,20 @@ cd admin && npm run build           # 3. verify
 - **An email template's artwork is a URL field with an UPLOAD beside it** —
   `components/forms/ImageUrlField.vue`, on the two promotion editors and the
   per-site override panel. Uploading posts to `/admin/uploads` (`type=banner`,
-  WebP at 1600px, 5 MB ceiling) and writes the returned **absolute** URL back
-  into the field, so the mail points at a host we control; pasting somebody
-  else's URL still works and the field says which of the two it is holding.
+  WebP at 1600px, 5 MB ceiling) and writes an **absolute** URL back into the
+  field, so the mail points at a host we control; pasting somebody else's URL
+  still works and the field says which of the two it is holding.
+  **Which** of our hosts is the `site-url` prop: the origin the mail is sent
+  AS — the template's own site for the per-site promotion, `brand_site_url`
+  (winpalack.com) for the after-verification one and its overrides, since that
+  stream carries one brand for every recipient. The upload is written as
+  `<site-url>/media/<path>`; every public site relays `/media/*` from the API's
+  storage disk (`src/app/media/[...path]/route.ts`), so the bytes are the same
+  file and only the host in the inbox changes — the sending domain instead of
+  the API host all 32 sites share. Omit the prop and the API's own
+  `…/storage/<path>` URL is written, as before. The thumbnail under the field
+  resolves a `/media/` URL back to storage, because the file is on the API
+  immediately but on the site only after that site is redeployed.
   It is not `ImageDropzone`: that one v-models a stored PATH, and an inbox
   cannot resolve `uploads/banner/x.webp`.
 - **Every destructive action confirms through `components/ConfirmDeleteDialog.vue`.**
