@@ -6,25 +6,19 @@
  * — the admin converts at the boundary, it does not reshape the API.
  */
 
-/** Where a value came from. Mirrors the `type` enum on special_offer_visit_ips. */
-export type VisitIpType =
-  /**
-   * The site's own Next.js server stating who called IT.
-   *
-   * The only address that survives the hop to the API, because that hop goes
-   * through Cloudflare a second time and Cloudflare rewrites every other
-   * address header with the calling server's own. Highest priority upstream.
-   */
-  | 'site_reported'
-  | 'remote_addr'
-  | 'cf_connecting_ip'
-  | 'true_client_ip'
-  | 'x_real_ip'
-  | 'x_forwarded_for'
-  | 'x_client_ip'
-  | 'forwarded'
-  | 'client_ipv4'
-  | 'client_ipv6'
+import type { SignupIpSource } from './signupOrigin'
+
+/**
+ * Where a value came from. Mirrors the `type` enum on special_offer_visit_ips.
+ *
+ * The server-side names are NOT restated here — they are
+ * {@link SignupIpSource}, which is also what the signup tables store, so the
+ * two cannot drift. This adds only the two CLIENT probes, which exist nowhere
+ * else: they come from the page's own JavaScript reporting its connection, are
+ * spoofable by anyone who can POST, and have no counterpart on a signup row
+ * because the subscribe form runs no such probe.
+ */
+export type VisitIpType = SignupIpSource | 'client_ipv4' | 'client_ipv6'
 
 /**
  * WHO said it.

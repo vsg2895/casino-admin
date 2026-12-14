@@ -15,6 +15,7 @@ import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import { exportNewsletters, importNewsletters, getImportStatus, countNewsletters } from '@/api/newsletter'
 import { pagerMeta } from '@/utils/pagination'
+import { isAttributable, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
 import RecordCount from '@/components/RecordCount.vue'
 import type { Newsletter } from '@shared/types/newsletter'
 import type { NewsletterImportProgress } from '@shared/types/newsletterImport'
@@ -576,6 +577,58 @@ onMounted(async () => {
               >
                 not recorded
               </span>
+              <span v-else class="text-gray-300">—</span>
+            </template>
+          </Column>
+
+          <!--
+            WHERE they signed up from — the address and the country beside it.
+
+            Two columns rather than one because they answer different
+            questions: the country is read down the list ("who is this campaign
+            actually reaching"), the address is read one row at a time ("is
+            this the same person who signed up four times this morning").
+
+            Both are rendered through utils/signupOrigin, which holds the one
+            rule that matters here: an address with no claim behind it
+            (`remote_addr`, or nothing at all) is OUR hop, not theirs, and the
+            country beside it names a datacentre. It is still shown — hiding it
+            would make a site that stopped forwarding X-Visitor-IP look exactly
+            like a site with no signups — but it is shown greyed, with the
+            reason on hover.
+          -->
+          <Column header="Country" :style="{ width: '170px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <template v-if="placeLabel(data)">
+                <span
+                  :class="isAttributable(data.ip_source) ? 'text-gray-900' : 'text-gray-400 italic'"
+                  v-tooltip.top="sourceNote(data.ip_source)"
+                >
+                  {{ placeLabel(data) }}
+                </span>
+                <span v-if="data.region" class="block text-xs text-gray-400">{{ data.region }}</span>
+              </template>
+              <span v-else class="text-gray-300">—</span>
+            </template>
+          </Column>
+
+          <Column header="IP address" :style="{ width: '200px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <template v-if="data.ip_address">
+                <span
+                  class="font-mono text-xs"
+                  :class="isAttributable(data.ip_source) ? 'text-gray-700' : 'text-gray-400'"
+                  v-tooltip.top="sourceNote(data.ip_source)"
+                >
+                  {{ data.ip_address }}
+                </span>
+                <span
+                  v-if="!isAttributable(data.ip_source)"
+                  class="block text-[11px] text-amber-600"
+                >
+                  {{ sourceLabel(data.ip_source) }}
+                </span>
+              </template>
               <span v-else class="text-gray-300">—</span>
             </template>
           </Column>

@@ -4,6 +4,8 @@
 // in ./forum-settings — that one configures the combined *reviews* feed, which
 // used to live at /forum and now lives at /reviews. Only the word is shared.
 
+import type { SignupIpSource } from './signupOrigin'
+
 export type ForumPostStatus = 'pending' | 'approved' | 'rejected' | 'spam'
 
 export type ForumArticleStatus = 'draft' | 'published' | 'archived'
@@ -326,5 +328,21 @@ export interface ForumMemberRow {
    */
   last_seen_at: string | null
   created_at: string | null
+  /**
+   * The address this account registered from, as text, or null.
+   *
+   * Stored as varbinary(16) and read back by ForumUser::registrationIpText().
+   * It is NOT a current address: it is where the account was opened, and
+   * nothing updates it on a later sign-in.
+   */
+  registration_ip: string | null
+  /** Which claim `registration_ip` came from. See {@link SignupIpSource}. */
+  registration_ip_source: SignupIpSource | null
+  /** ISO-3166 alpha-2. Often present before the rest: Cloudflare states it for free. */
+  registration_country_code: string | null
+  /** The country's NAME, which only the paid lookup supplies. */
+  registration_country: string | null
+  registration_region: string | null
+  registration_city: string | null
   site: { id: number; name: string } | null
 }

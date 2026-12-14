@@ -29,6 +29,7 @@ import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
+import { isAttributable, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
 import type {
   ForumMemberRole,
   ForumMemberRow,
@@ -37,6 +38,22 @@ import type {
 } from '@shared/types/community-forum'
 
 const toast = useToast()
+
+/**
+ * The member's registration place, as one string, or null.
+ *
+ * A thin adapter rather than a second implementation: `forum_users` prefixes
+ * these columns with `registration_` and `newsletters` does not, and the rule
+ * for which half to print (the country NAME when the paid lookup supplied one,
+ * else the free two-letter code) belongs in one place for both screens.
+ */
+function registeredPlace(member: ForumMemberRow): string | null {
+  return placeLabel({
+    country: member.registration_country,
+    country_code: member.registration_country_code,
+    city: member.registration_city,
+  })
+}
 
 const items = ref<ForumMemberRow[]>([])
 const loading = ref(false)
@@ -363,6 +380,62 @@ onMounted(() => void load())
       <Column header="Registered" style="width:11rem">
         <template #body="{ data }: { data: ForumMemberRow }">
           <span class="text-sm tabular-nums text-gray-600">{{ formatDateTime(data.created_at) }}</span>
+        </template>
+      </Column>
+
+      <!--
+        WHERE they registered from.
+
+        Two columns, because they answer different questions: the country is
+        read down the list, the address one row at a time (a run of accounts
+        from one address is the signal this screen exists to surface).
+
+        `registration_ip` has been on the table since the forum shipped and was
+        documented as forensics-only; it is shown here at the site owner's
+        direction. Both cells go through utils/signupOrigin, which carries the
+        one rule that matters: an address with no claim behind it is OUR hop,
+        so it is greyed and labelled rather than presented as the member's. It
+        is never hidden — a site that stopped forwarding X-Visitor-IP would
+        otherwise look exactly like a site with no registrations.
+
+        NOT a current address: nothing rewrites it on a later sign-in.
+      -->
+      <Column header="Country" style="width:11rem">
+        <template #body="{ data }: { data: ForumMemberRow }">
+          <template v-if="registeredPlace(data)">
+            <span
+              class="text-sm"
+              :class="isAttributable(data.registration_ip_source) ? 'text-gray-700' : 'italic text-gray-400'"
+              :title="sourceNote(data.registration_ip_source)"
+            >
+              {{ registeredPlace(data) }}
+            </span>
+            <span v-if="data.registration_region" class="block text-xs text-gray-400">
+              {{ data.registration_region }}
+            </span>
+          </template>
+          <span v-else class="text-sm text-gray-400">unknown</span>
+        </template>
+      </Column>
+
+      <Column header="Registration IP" style="width:12rem">
+        <template #body="{ data }: { data: ForumMemberRow }">
+          <template v-if="data.registration_ip">
+            <span
+              class="font-mono text-xs"
+              :class="isAttributable(data.registration_ip_source) ? 'text-gray-700' : 'text-gray-400'"
+              :title="sourceNote(data.registration_ip_source)"
+            >
+              {{ data.registration_ip }}
+            </span>
+            <span
+              v-if="!isAttributable(data.registration_ip_source)"
+              class="block text-[11px] text-amber-600"
+            >
+              {{ sourceLabel(data.registration_ip_source) }}
+            </span>
+          </template>
+          <span v-else class="text-sm text-gray-400">not recorded</span>
         </template>
       </Column>
 

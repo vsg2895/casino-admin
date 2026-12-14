@@ -17,7 +17,8 @@ Conventions: [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md)
 | **Content** | Casinos (+ Attach to Sites, + Countries), Special Offers, Categories, Countries, Reviews (moderation), CMS/Legal Pages, Social Links |
 | **Email templates** | per site: Email Template (welcome), Verify Email, Promotion Email; plus the **global** Promotion-after-verification |
 | **Bonus Templates** | `/bonus-templates` — standing campaigns: N days after someone verifies, one bonus email, once ever. List · editor (create and edit are ONE component) · `/bonus-templates/history` (`?template=<id>` scopes it). The campaign's **branding site** and its **recipient scope** are two different fields, labelled apart on purpose |
-| **Audience** | Newsletter (email), Newsletter Phones (SMS), Unsubscribes |
+| **Audience** | Newsletter (email), Newsletter Phones (SMS), Unsubscribes. The Newsletter list shows **Country** and **IP address** per subscriber — where they signed up from |
+| **Users** | `/users` — the forum members (visitor accounts, NOT admins). Shows **Country** and **Registration IP** beside each account |
 | **Delivery** | Schedules (email: the site's promotion / subscription / verify template, or custom HTML typed in the form + audience: newsletters / Custom Receivers / warmup + count + cooldown), **Email History** (schedules · verify · after-verification · warmup · SMS · UniOne runs, one tabbed section, each row deletable), Twilio Configs, SMS Templates, Warmup |
 | **Email Providers** | sidebar group: SendGrid Keys + UniOne + Mailgun Credentials + Email Configs (stored SMTP) — the credential screens, one per transport. Rows AND routes are generated from `src/config/emailProviders.ts`; adding a provider is one entry there, and nothing else. Each keeps its own view and its own `api/*.ts`. Old top-level paths (`/sendgrid-keys`, `/unione`, `/mailgun-keys`, `/smtp-credentials`) redirect to `/email-providers/<key>` |
 | **Custom Receivers** | sidebar group: Mailgun Receivers + Sendgrid Receivers + UniOne Receivers + Tags. The first two are one shared screen (`components/receivers/ReceiverListPanel.vue`) fed by `api/receiverLists.ts`; UniOne keeps its own screen (`views/customReceivers/UniOneReceivers.vue`, fed by `api/unione.ts`) because it carries the Send Emails flow. SendGrid Keys' receiver dialog is `components/receivers/ReceiverSettingsDialog.vue` |
@@ -166,6 +167,15 @@ cd admin && npm run build           # 3. verify
   immediately but on the site only after that site is redeployed.
   It is not `ImageDropzone`: that one v-models a stored PATH, and an inbox
   cannot resolve `uploads/banner/x.webp`.
+- **An address shown beside a signup is shown with its SOURCE.** The Newsletter
+  and Users lists each carry a Country and an IP column, rendered through
+  `utils/signupOrigin.ts`. Both public endpoints are called by the site's own
+  Next.js server through Cloudflare, which re-states `CF-Connecting-IP` for
+  whoever called it — so an address with no claim behind it (`remote_addr`, or
+  none at all) is OUR hop and the country beside it names a datacentre. Those
+  rows are **greyed and labelled**, never hidden: a site that stopped
+  forwarding `X-Visitor-IP` must not look like a site with no signups.
+  `isAttributable()` is the one place that rule lives.
 - **Every destructive action confirms through `components/ConfirmDeleteDialog.vue`.**
   Never `window.confirm()`: it renders its buttons in the OS language (an English panel
   asking over "Отменить / OK"), blocks the page so nothing can show progress, and cannot
