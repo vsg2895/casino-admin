@@ -60,6 +60,7 @@ const typeOptions: { label: string; value: UnsubscribeFilterType | null }[] = [
   { label: 'Verify', value: 'verify' },
   { label: 'Promotion', value: 'promotion' },
   { label: 'After verification', value: 'promotion_after_verification' },
+  { label: 'Bonus (per casino)', value: 'bonus_casino' },
   { label: 'Warmup', value: 'warmup' },
   { label: 'Receivers', value: 'receivers' },
 ]
@@ -70,6 +71,9 @@ const TYPE_LABELS: Record<UnsubscribeType, string> = {
   promotion: 'Promotion',
   verify: 'Verify',
   promotion_after_verification: 'After verification',
+  // Labelled so it cannot be read as one of the global opt-outs above: this
+  // one stops a single casino's bonus campaigns and nothing else.
+  bonus_casino: 'Bonus · one casino',
   warmup: 'Warmup',
   mailgun_receiver: 'Receivers · Mailgun',
   sendgrid_receiver: 'Receivers · SendGrid',
@@ -81,6 +85,7 @@ const TYPE_SEVERITY: Record<UnsubscribeType, 'info' | 'warn' | 'secondary' | 'su
   promotion: 'warn',
   verify: 'secondary',
   promotion_after_verification: 'success',
+  bonus_casino: 'warn',
   warmup: 'contrast',
   mailgun_receiver: 'danger',
   sendgrid_receiver: 'danger',
@@ -91,6 +96,8 @@ const TYPE_SEVERITY: Record<UnsubscribeType, 'info' | 'warn' | 'secondary' | 'su
 // different things, and an operator is entitled to be told which.
 function clearEffect(row: Unsubscribe): string {
   switch (row.source) {
+    case 'bonus_casino':
+      return 'lets that address receive this one casino’s bonus campaigns again — it is the only stream this row ever stopped, and the address may hold other per-casino opt-outs'
     case 'warmup':
       return 'puts the address back on the warmup list, so warmup runs may contact it again'
     case 'mailgun_receiver':
