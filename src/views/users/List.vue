@@ -29,7 +29,7 @@ import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
-import { isAttributable, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
 import type {
   ForumMemberRole,
   ForumMemberRow,
@@ -53,6 +53,11 @@ function registeredPlace(member: ForumMemberRow): string | null {
     country_code: member.registration_country_code,
     city: member.registration_city,
   })
+}
+
+/** The flag for that same place, or '' when the row has no usable code. */
+function registeredFlag(member: ForumMemberRow): string {
+  return placeFlag({ country_code: member.registration_country_code })
 }
 
 const items = ref<ForumMemberRow[]>([])
@@ -403,12 +408,15 @@ onMounted(() => void load())
       <Column header="Country" style="width:11rem">
         <template #body="{ data }: { data: ForumMemberRow }">
           <template v-if="registeredPlace(data)">
-            <span
-              class="text-sm"
-              :class="isAttributable(data.registration_ip_source) ? 'text-gray-700' : 'italic text-gray-400'"
-              :title="sourceNote(data.registration_ip_source)"
-            >
-              {{ registeredPlace(data) }}
+            <span class="text-sm" :title="sourceNote(data.registration_ip_source)">
+              <!-- The flag keeps its own colour: greying an unattributable
+                   row's text must not grey the emoji into a smudge. -->
+              <span v-if="registeredFlag(data)" class="mr-1">{{ registeredFlag(data) }}</span>
+              <span
+                :class="isAttributable(data.registration_ip_source) ? 'text-gray-700' : 'italic text-gray-400'"
+              >
+                {{ registeredPlace(data) }}
+              </span>
             </span>
             <span v-if="data.registration_region" class="block text-xs text-gray-400">
               {{ data.registration_region }}

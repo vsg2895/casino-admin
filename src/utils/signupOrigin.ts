@@ -7,6 +7,7 @@
  * `@shared/types/signupOrigin` for what each source means.
  */
 import { ATTRIBUTABLE_IP_SOURCES, type SignupIpSource } from '@shared/types/signupOrigin'
+import { countryFlag, countryName } from './country'
 
 /**
  * Whether this address can be read as the PERSON's own.
@@ -54,17 +55,32 @@ export function sourceNote(source: SignupIpSource | null): string {
   }
 }
 
-/** `City, Country` — whichever halves are known, or null when neither is. */
+/**
+ * `City, Country` — whichever halves are known, or null when neither is.
+ *
+ * The country is spelled OUT: "Gqeberha, South Africa", never "Gqeberha, ZA".
+ * Most rows only ever know the code — Cloudflare states it for free and often
+ * arrives before the paid lookup — so the expansion happens here rather than
+ * waiting on a provider that may never be called. A name the provider DID
+ * supply still wins over the local one (utils/country.ts).
+ */
 export function placeLabel(place: {
   country: string | null
   country_code: string | null
   city: string | null
 }): string | null {
-  // The NAME when the paid lookup supplied one, else the two-letter code —
-  // Cloudflare states the code for free and often arrives first, so a row can
-  // legitimately know "DE" and not know "Germany".
-  const country = place.country ?? place.country_code
+  const country = countryName(place.country_code, place.country)
   const parts = [place.city, country].filter((p): p is string => p !== null && p !== '')
 
   return parts.length === 0 ? null : parts.join(', ')
+}
+
+/**
+ * The flag that goes in front of {@link placeLabel}, or '' when the row has no
+ * usable code. Separate from the label because it is a separate glyph in the
+ * cell — greying the text for an unattributable address must not grey the flag
+ * into something unreadable.
+ */
+export function placeFlag(place: { country_code: string | null }): string {
+  return countryFlag(place.country_code)
 }

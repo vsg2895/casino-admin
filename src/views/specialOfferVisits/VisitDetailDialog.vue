@@ -4,7 +4,8 @@ import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import { countryFlag, IP_TYPE_LABELS } from './labels'
+import { countryFlag, countryName } from '@/utils/country'
+import { IP_TYPE_LABELS } from './labels'
 import type { SpecialOfferVisit, SpecialOfferVisitIp } from '@shared/types/specialOfferVisit'
 
 const props = defineProps<{ visible: boolean; visit: SpecialOfferVisit | null }>()
@@ -62,7 +63,7 @@ function geoSummary(row: SpecialOfferVisitIp): string {
   if (row.is_private) return 'Private range — never looked up'
   if (!row.geo_resolved_at) return 'Not resolved yet'
 
-  const parts = [row.city, row.region, row.country ?? row.country_code].filter(Boolean)
+  const parts = [row.city, row.region, countryName(row.country_code, row.country)].filter(Boolean)
   return parts.length ? parts.join(', ') : 'Provider returned nothing'
 }
 </script>

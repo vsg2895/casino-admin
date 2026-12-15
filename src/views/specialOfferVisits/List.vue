@@ -13,7 +13,8 @@ import Paginator, { type PageState } from 'primevue/paginator'
 import { useToast } from 'primevue/usetoast'
 import RecordCount from '@/components/RecordCount.vue'
 import VisitDetailDialog from './VisitDetailDialog.vue'
-import { countryFlag, IP_TYPE_OPTIONS } from './labels'
+import { countryFlag, countryName } from '@/utils/country'
+import { IP_TYPE_OPTIONS } from './labels'
 import { useSitesStore } from '@/stores/sitesStore'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import {
@@ -247,7 +248,7 @@ onMounted(async () => {
     <div v-if="stats && stats.top_countries.length" class="flex flex-wrap items-center gap-2 text-sm">
       <span class="text-gray-500">Top countries:</span>
       <span v-for="c in stats.top_countries" :key="c.country_code" class="rounded bg-gray-100 px-2 py-0.5">
-        {{ countryFlag(c.country_code) }} {{ c.country_code }}
+        {{ countryFlag(c.country_code) }} {{ countryName(c.country_code) }}
         <span class="text-gray-500">{{ c.visits.toLocaleString() }}</span>
       </span>
     </div>
@@ -431,7 +432,9 @@ onMounted(async () => {
 
       <Column header="Location">
         <template #body="{ data }">
-          <span v-if="data.country_code">{{ countryFlag(data.country_code) }} {{ data.country_code }}</span>
+          <span v-if="data.country_code">
+            {{ countryFlag(data.country_code) }} {{ countryName(data.country_code, data.country) }}
+          </span>
           <span v-else class="text-gray-400">—</span>
           <div v-if="data.city" class="text-xs text-gray-500">{{ data.city }}</div>
         </template>

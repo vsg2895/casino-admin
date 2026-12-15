@@ -15,7 +15,7 @@ import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import { useSitesStore } from '@/stores/sitesStore'
 import { exportNewsletters, importNewsletters, getImportStatus, countNewsletters } from '@/api/newsletter'
 import { pagerMeta } from '@/utils/pagination'
-import { isAttributable, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
 import RecordCount from '@/components/RecordCount.vue'
 import type { Newsletter } from '@shared/types/newsletter'
 import type { NewsletterImportProgress } from '@shared/types/newsletterImport'
@@ -600,11 +600,13 @@ onMounted(async () => {
           <Column header="Country" :style="{ width: '170px' }">
             <template #body="{ data }: { data: Newsletter }">
               <template v-if="placeLabel(data)">
-                <span
-                  :class="isAttributable(data.ip_source) ? 'text-gray-900' : 'text-gray-400 italic'"
-                  v-tooltip.top="sourceNote(data.ip_source)"
-                >
-                  {{ placeLabel(data) }}
+                <span v-tooltip.top="sourceNote(data.ip_source)">
+                  <!-- The flag keeps its own colour: greying an unattributable
+                       row's text must not grey the emoji into a smudge. -->
+                  <span v-if="placeFlag(data)" class="mr-1">{{ placeFlag(data) }}</span>
+                  <span :class="isAttributable(data.ip_source) ? 'text-gray-900' : 'text-gray-400 italic'">
+                    {{ placeLabel(data) }}
+                  </span>
                 </span>
                 <span v-if="data.region" class="block text-xs text-gray-400">{{ data.region }}</span>
               </template>
