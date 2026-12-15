@@ -18,8 +18,8 @@ export interface SpecialOfferFormModel {
    * The public address, editable while EDITING only.
    *
    * Absent on create: there is no address yet, and one is generated from the
-   * title when the row is saved. See the field below for why it can be changed
-   * afterwards at all.
+   * title when the row is saved. After that it stands still — a rename never
+   * moves it. See the field below.
    */
   slug?: string | null
   image_path: string | null
@@ -57,7 +57,12 @@ const props = defineProps<{
   showSlug?: boolean
 }>()
 
-/** Clearing the field is the "rebuild it from the title" gesture. */
+/**
+ * Clearing the field is the "rebuild it from the current title" gesture — the
+ * one deliberate way to move a published address, since a rename on its own
+ * leaves it alone. The server regenerates on save and writes a 301 from the
+ * old path.
+ */
 function clearSlug(): void {
   props.form.slug = null
 }
@@ -100,11 +105,31 @@ const selectedCasino = computed(() =>
   props.casinos.find((c) => c.id === props.form.casino_id) ?? null,
 )
 
+/** What the current title would produce, if the address were rebuilt today. */
+const suggestedSlug = computed(() =>
+  previewSlug(props.form.title ?? '', selectedCasino.value?.slug ?? ''),
+)
+
 /** The slug that will actually be used: what was typed, or the preview. */
 const effectiveSlug = computed(() =>
   (props.form.slug ?? '').trim() !== ''
     ? (props.form.slug as string).trim()
-    : previewSlug(props.form.title ?? '', selectedCasino.value?.slug ?? ''),
+    : suggestedSlug.value,
+)
+
+/**
+ * Whether the stored address has fallen out of step with the title — the "I
+ * renamed this offer and the link still says the old name" case.
+ *
+ * Surfaced as a hint, never acted on: the address only moves when someone asks
+ * it to. The same treatment the casino form gives a renamed casino.
+ */
+const slugDiffers = computed(
+  () =>
+    props.showSlug === true &&
+    suggestedSlug.value !== '' &&
+    (props.form.slug ?? '').trim() !== '' &&
+    (props.form.slug as string).trim() !== suggestedSlug.value,
 )
 
 /**
@@ -164,10 +189,11 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
         </div>
 
         <!-- The public address.
-             It FOLLOWS THE TITLE: rename the offer and the link is rebuilt from
-             the new name, with a 301 written from the old path on every site
-             the offer appears on, so links already shared keep working. This
-             field is the override — type an address and it is kept as typed. -->
+             It is minted once from the casino and the title, and then STANDS
+             STILL: renaming the offer does not move it. It moves only when
+             someone changes it here — typed by hand, or cleared so the server
+             rebuilds it from the current title — and either way a 301 is
+             written from the old path on every site the offer appears on. -->
         <div v-if="showSlug">
           <label class="mb-1 block text-sm font-medium text-gray-700">Link</label>
           <div class="flex items-center gap-2">
@@ -192,16 +218,20 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
             </span>
           </p>
           <p class="mt-1 text-xs text-gray-500">
-            Leave it empty and it is built from the casino and the title on save —
+            Built once from the casino and the title —
             <span class="font-mono">casino-slug-offer-title</span>, lowercase letters, numbers and
-            hyphens. Type here only to override it; <strong>From title</strong> hands it back.
+            hyphens. <strong>Renaming the offer does not change it.</strong> Type a new address
+            here, or empty the field and <strong>From title</strong> rebuilds it from the current
+            title on save.
           </p>
-          <!-- Said plainly, because the previous wording promised a redirect
-               that does not exist and an operator would have trusted it. -->
-          <p class="mt-1 text-xs text-amber-700">
-            Renaming the offer or editing this field <strong>changes the public address</strong> and
-            the old one stops working — there is no automatic redirect. Update any link you have
-            shared or published yourself.
+          <!-- Shown only when the stored address and the title have drifted
+               apart, which after a rename is the NORMAL state — so it reads as
+               an explanation and an offer, not as an error. -->
+          <p v-if="slugDiffers" class="mt-1 text-xs text-amber-700">
+            The title suggests <code class="font-mono">{{ suggestedSlug }}</code>, and the link is
+            <code class="font-mono">{{ (form.slug || '').trim() || '…' }}</code>. That is fine — the
+            address does not follow a rename. <strong>From title</strong> moves it on purpose, and a
+            301 is written from the old path so shared links keep working.
           </p>
           <p v-if="errors?.slug" class="mt-1 text-xs text-red-600">{{ errors.slug }}</p>
         </div>

@@ -213,11 +213,14 @@ const slugDiffers = computed(
           <p v-else-if="slugDiffers" class="mt-1 text-xs text-amber-600">
             The title suggests <code>{{ suggestedSlug }}</code>, but the slug is
             <code>{{ form.slug || '…' }}</code>. Renaming does not move the URL on its own — click
-            <strong>Use title</strong> to change it, and note the old link will 404.
+            <strong>Use title</strong> to change it. The old links keep working: a 301 is saved
+            from every address the old slug had.
           </p>
           <p v-else-if="editing" class="mt-1 text-xs text-gray-400">
-            Public URL on every site: <code>/casinos/{{ form.slug || '…' }}</code>. Changing it breaks the old
-            link — anything already indexed or shared will 404.
+            Public URL on every site: <code>/casinos/{{ form.slug || '…' }}</code>. Changing it saves a 301
+            from the old <code>/casinos/…</code>, <code>/casinos/…/bonuses</code> and
+            <code>/go/…</code> on every attached site, so links already shared — in email too —
+            still arrive.
           </p>
           <p v-else class="mt-1 text-xs text-gray-400">
             Follows the title as you type. Lowercase letters, numbers and hyphens.
