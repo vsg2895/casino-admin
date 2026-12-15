@@ -40,7 +40,7 @@ const formError = ref<string | null>(null)
 
 const form = reactive<SpecialOfferFormModel>({
   casino_id: null,
-  bonus_category_id: null, title: '', slug: null, image_path: null, banner_image: null, bonuses: null,
+  bonus_category_id: null, title: '', name: null, slug: null, image_path: null, banner_image: null, bonuses: null,
   wagering_requirement: null, min_deposit: null, max_cashout: null,
   bonus_code: null, expires_at: null, terms_url: null, noindex: false,
   meta_title: null, meta_description: null,
@@ -59,6 +59,8 @@ onMounted(async () => {
     // section. Every field in `form` must be hydrated here.
     bonus_category_id: offer.bonus_category_id,
     title: offer.title,
+    // Admin-only, and absent from a public payload by design.
+    name: offer.name ?? null,
     // The public address. Hydrated like every other field — see the note above:
     // save() spreads the whole form, so a field left out is posted as empty.
     slug: offer.slug,

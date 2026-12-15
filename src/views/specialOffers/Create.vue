@@ -24,6 +24,7 @@ const form = reactive<SpecialOfferFormModel>({
   casino_id: null,
   bonus_category_id: null,
   title: '',
+  name: null,
   image_path: null,
   banner_image: null,
   bonuses: null,

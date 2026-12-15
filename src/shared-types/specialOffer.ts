@@ -34,6 +34,19 @@ export interface SpecialOffer {
    */
   bonus_category_name: string | null
   title: string
+  /**
+   * The ADMIN'S OWN label for this offer — never published.
+   *
+   * `title` is written for a visitor ("100 Free Spins In Bitstarz Casino") and
+   * stays that way on every public surface. This is the handle the person
+   * managing fifty of them gives the row, and the admin shows it in place of
+   * the title in its list.
+   *
+   * OPTIONAL because the key is absent from every public payload:
+   * SpecialOfferResource adds it only when no site is bound to the request. A
+   * site therefore never receives it, and no public site should read it.
+   */
+  name?: string | null
   slug: string
   image_path: string | null
   banner_image: string | null

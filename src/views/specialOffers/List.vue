@@ -41,8 +41,9 @@ const search = ref('')
 // list only names casinos that have at least one offer, and needs no request.
 const casinoId = ref<number | null>(null)
 const casinoOptions = computed(() => casinoOptionsFromOffers(store.offers))
-// The search box matches the offer's title OR its casino's name, so typing
-// "bitstarz" finds every BitStarz offer whatever the offer is called.
+// The search box matches the offer's internal NAME, its public title, or its
+// casino's name — so typing "bitstarz" finds every BitStarz offer whatever the
+// offer is called, and an editor's own label finds the row they gave it to.
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase()
   return store.offers.filter(
@@ -50,6 +51,7 @@ const filtered = computed(() => {
       (casinoId.value === null || o.casino_id === casinoId.value) &&
       (term === '' ||
         o.title.toLowerCase().includes(term) ||
+        (o.name ?? '').toLowerCase().includes(term) ||
         (o.casino?.name ?? '').toLowerCase().includes(term)),
   )
 })
@@ -218,7 +220,14 @@ onMounted(() => {
           <img v-if="img(offer.banner_image) || img(offer.image_path)" :src="img(offer.banner_image) ?? img(offer.image_path) ?? ''" alt="" class="h-full w-full" />
         </div>
         <div class="space-y-2 p-3">
-          <p class="truncate font-semibold text-gray-900">{{ offer.title }}</p>
+          <!-- The INTERNAL name leads when there is one; the public title sits
+               under it in grey, because an editor still has to see what a
+               visitor reads. With no name there is one line, exactly as
+               before. -->
+          <p class="truncate font-semibold text-gray-900">{{ offer.name || offer.title }}</p>
+          <p v-if="offer.name" class="truncate text-xs text-gray-500" :title="offer.title">
+            <span class="text-gray-400">Title:</span> {{ offer.title }}
+          </p>
           <p class="text-xs text-gray-500">Rating: {{ '★'.repeat(offer.rating) }}{{ '☆'.repeat(5 - offer.rating) }}</p>
           <div class="flex items-center gap-1 pt-1">
             <Button icon="pi pi-pencil" size="small" text severity="secondary" v-tooltip="'Edit'" @click="router.push({ name: 'special-offers-edit', params: { id: offer.id } })" />
@@ -265,7 +274,7 @@ onMounted(() => {
       @update:visible="deleting = null"
       @confirm="confirmDelete"
     >
-      Delete <strong>{{ deleting?.title }}</strong>?
+      Delete <strong>{{ deleting?.name || deleting?.title }}</strong>?
     </ConfirmDeleteDialog>
   </div>
 </template>

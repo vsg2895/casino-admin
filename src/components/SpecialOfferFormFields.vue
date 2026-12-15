@@ -15,6 +15,11 @@ export interface SpecialOfferFormModel {
   bonus_category_id: number | null
   title: string
   /**
+   * The admin's own label for this offer. Optional, and never published —
+   * the public side reads `title` exactly as it always has.
+   */
+  name: string | null
+  /**
    * The public address, editable while EDITING only.
    *
    * Absent on create: there is no address yet, and one is generated from the
@@ -185,7 +190,23 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
         <div>
           <label class="mb-1 block text-sm font-medium text-gray-700">Title <span class="text-red-500">*</span></label>
           <InputText v-model="form.title" fluid />
+          <p class="mt-1 text-xs text-gray-400">
+            What a visitor reads, on the card and on the offer page.
+          </p>
           <p v-if="errors?.title" class="mt-1 text-xs text-red-600">{{ errors.title }}</p>
+        </div>
+
+        <!-- INTERNAL. Deliberately placed under the title, so the field a
+             visitor sees is the one an editor fills in first and this reads as
+             what it is: a label for this screen. -->
+        <div>
+          <label class="mb-1 block text-sm font-medium text-gray-700">Name <span class="text-gray-400">(admin only)</span></label>
+          <InputText v-model="form.name" fluid placeholder="e.g. BitStarz — Q1 registration spins" />
+          <p class="mt-1 text-xs text-gray-400">
+            Your own label for finding this offer in the list. <strong>Never shown on any site</strong>
+            and never sent to one — leave it empty and the list falls back to the title.
+          </p>
+          <p v-if="errors?.name" class="mt-1 text-xs text-red-600">{{ errors.name }}</p>
         </div>
 
         <!-- The public address.
