@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { BonusCategory } from '@shared/types/bonusCategory'
-import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
@@ -63,16 +63,6 @@ const props = defineProps<{
 }>()
 
 /**
- * Clearing the field is the "rebuild it from the current title" gesture — the
- * one deliberate way to move a published address, since a rename on its own
- * leaves it alone. The server regenerates on save and writes a 301 from the
- * old path.
- */
-function clearSlug(): void {
-  props.form.slug = null
-}
-
-/**
  * What the slug WILL be if the field is left empty — a preview, not the source
  * of truth.
  *
@@ -123,6 +113,73 @@ const effectiveSlug = computed(() =>
 )
 
 /**
+ * "Build the link from the title" — the checkbox that replaced a button.
+ *
+ * CHECKED: the address is the generator's. The field goes read-only and shows
+ * what the current title produces, and the form posts an EMPTY slug, which the
+ * server rebuilds on save (SpecialOffer::booted()).
+ *
+ * UNCHECKED: the address is the editor's. Whatever is in the field is stored
+ * exactly as typed — underscores included.
+ *
+ * It was a "From title" button, which could only push in one direction and said
+ * nothing about which of the two modes a row was in. The box does, and it is
+ * the answer to "I want to write the links myself": uncheck it once and this
+ * offer's address stops being derived from anything.
+ *
+ * STARTS CHECKED only when the stored address is exactly the one the title
+ * produces. Opening an offer whose link was set by hand therefore never offers
+ * to overwrite it, and never silently does.
+ */
+const fromTitle = ref(
+  props.showSlug === true &&
+    (props.form.slug ?? '').trim() !== '' &&
+    (props.form.slug as string).trim() === previewSlug(props.form.title ?? '', selectedCasino.value?.slug ?? ''),
+)
+
+/**
+ * The last address the editor typed, kept while the box is checked.
+ *
+ * Without it, ticking the box and changing one's mind would hand back an empty
+ * field rather than the address that was there a moment ago.
+ */
+const typedSlug = ref((props.form.slug ?? '').trim())
+
+// Checked at open: post an empty slug from the first save, so editing the TITLE
+// alone rebuilds the address, which is the whole point of the box being ticked.
+if (fromTitle.value) {
+  props.form.slug = null
+}
+
+watch(fromTitle, (on) => {
+  if (on) {
+    const current = (props.form.slug ?? '').trim()
+    if (current !== '') typedSlug.value = current
+    props.form.slug = null
+
+    return
+  }
+
+  // Unticked: hand the editor something to edit — what they had typed before,
+  // else the address the title would have produced.
+  props.form.slug = typedSlug.value !== '' ? typedSlug.value : suggestedSlug.value
+})
+
+/**
+ * What the Link input shows and writes.
+ *
+ * While the box is checked the input is disabled, so the setter cannot fire and
+ * the getter simply previews the generator's answer.
+ */
+const linkField = computed({
+  get: (): string => (fromTitle.value ? suggestedSlug.value : (props.form.slug ?? '')),
+  set: (value: string): void => {
+    typedSlug.value = value
+    props.form.slug = value
+  },
+})
+
+/**
  * Whether the stored address has fallen out of step with the title — the "I
  * renamed this offer and the link still says the old name" case.
  *
@@ -132,6 +189,7 @@ const effectiveSlug = computed(() =>
 const slugDiffers = computed(
   () =>
     props.showSlug === true &&
+    !fromTitle.value &&
     suggestedSlug.value !== '' &&
     (props.form.slug ?? '').trim() !== '' &&
     (props.form.slug as string).trim() !== suggestedSlug.value,
@@ -212,23 +270,29 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
         <!-- The public address.
              It is minted once from the casino and the title, and then STANDS
              STILL: renaming the offer does not move it. It moves only when
-             someone changes it here — typed by hand, or cleared so the server
-             rebuilds it from the current title — and either way a 301 is
-             written from the old path on every site the offer appears on. -->
+             someone changes it here — typed by hand, or handed back to the
+             generator with the checkbox — and either way a 301 is written from
+             the old path on every site the offer appears on. -->
         <div v-if="showSlug">
           <label class="mb-1 block text-sm font-medium text-gray-700">Link</label>
-          <div class="flex items-center gap-2">
-            <InputText v-model="form.slug" fluid placeholder="rebuilt from the title on save" />
-            <Button
-              label="From title"
-              icon="pi pi-refresh"
-              size="small"
-              outlined
-              severity="secondary"
-              :disabled="!form.slug"
-              @click="clearSlug"
-            />
-          </div>
+          <InputText
+            v-model="linkField"
+            :disabled="fromTitle"
+            fluid
+            placeholder="type the address, e.g. bitstarz_casino_best"
+            :class="fromTitle ? 'opacity-70' : ''"
+          />
+          <!-- The MODE, under the field it governs: ticked, the generator owns
+               the address and the field is read-only; unticked, the editor
+               owns it and it is saved exactly as typed. -->
+          <label class="mt-2 flex items-start gap-2 text-xs text-gray-600">
+            <Checkbox v-model="fromTitle" binary />
+            <span>
+              <strong>Build the link from the title.</strong>
+              Untick to write it yourself — what you type is saved exactly as typed,
+              underscores included.
+            </span>
+          </label>
           <!-- The full address, not just the path: this is the string an
                operator copies, and the one they check against what Search
                Console reports. -->
@@ -238,12 +302,15 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
               (and {{ previewUrl.others }} more site{{ previewUrl.others > 1 ? 's' : '' }})
             </span>
           </p>
-          <p class="mt-1 text-xs text-gray-500">
-            Built once from the casino and the title —
-            <span class="font-mono">casino-slug-offer-title</span>, lowercase letters, numbers and
-            hyphens. <strong>Renaming the offer does not change it.</strong> Type a new address
-            here, or empty the field and <strong>From title</strong> rebuilds it from the current
-            title on save.
+          <p v-if="fromTitle" class="mt-1 text-xs text-gray-500">
+            The address follows the title while this is ticked —
+            <span class="font-mono">casino-slug-offer-title</span>. It is rebuilt on save, so
+            changing the title here changes the link, and a 301 is written from the old one.
+          </p>
+          <p v-else class="mt-1 text-xs text-gray-500">
+            Lowercase letters, numbers, hyphens and underscores.
+            <strong>Renaming the offer does not change it</strong>, and changing it here saves a 301
+            from the old address on every site this offer appears on.
           </p>
           <!-- Shown only when the stored address and the title have drifted
                apart, which after a rename is the NORMAL state — so it reads as
@@ -251,8 +318,9 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
           <p v-if="slugDiffers" class="mt-1 text-xs text-amber-700">
             The title suggests <code class="font-mono">{{ suggestedSlug }}</code>, and the link is
             <code class="font-mono">{{ (form.slug || '').trim() || '…' }}</code>. That is fine — the
-            address does not follow a rename. <strong>From title</strong> moves it on purpose, and a
-            301 is written from the old path so shared links keep working.
+            address does not follow a rename. Tick <strong>Build the link from the title</strong> to
+            move it on purpose; a 301 is written from the old path either way, so shared links keep
+            working.
           </p>
           <p v-if="errors?.slug" class="mt-1 text-xs text-red-600">{{ errors.slug }}</p>
         </div>
