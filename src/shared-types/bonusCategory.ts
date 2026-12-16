@@ -5,7 +5,14 @@
 export interface BonusCategory {
   id: number
   name: string
-  /** In the public URL and every cache key — never regenerated on rename. */
+  /**
+   * In the public URL (`/bonuses/<slug>`) and every cache key.
+   *
+   * Minted once from the name and then OWNED BY THE ADMIN: renaming a
+   * category never moves it. It changes only when someone types a new one, or
+   * clears the field to have it rebuilt — and either way the API leaves a 301
+   * behind on every site that publishes the Bonus area.
+   */
   slug: string
   description: string | null
   /**
@@ -27,6 +34,14 @@ export interface BonusCategory {
 
 export interface UpsertBonusCategoryPayload {
   name?: string
+  /**
+   * The public address, written by hand.
+   *
+   * Saved exactly as typed, underscores included. Send null (or omit it) to
+   * have the API build one from the name — which is what the admin's "Build
+   * the link from the name" checkbox posts.
+   */
+  slug?: string | null
   description?: string | null
   /** Stored path from the SVG upload. Explicit null clears the icon. */
   icon_path?: string | null

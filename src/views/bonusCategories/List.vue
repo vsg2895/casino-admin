@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
@@ -8,6 +8,7 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
+import Checkbox from 'primevue/checkbox'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
@@ -80,11 +81,103 @@ const deleting = ref<BonusCategory | null>(null)
 
 const form = ref({
   name: '',
+  /** null = "build it from the name on save" (the model mints one when blank). */
+  slug: null as string | null,
   description: '' as string | null,
   icon_path: null as string | null,
   position: 0,
   active: true,
 })
+
+// ── The public link ──────────────────────────────────────────────────────────
+//
+// `/bonuses/<slug>` is indexed, linked from every site's Bonus menu and sitting
+// in sent email, so the address is minted once and then OWNED BY THE EDITOR:
+// renaming a category never moves it. The same contract the casino and special
+// offer forms carry, and the same control — a checkbox rather than a button,
+// because a button can only push in one direction and says nothing about which
+// of the two modes a row is in.
+
+/** What the name would produce — the backend generator, mirrored for preview. */
+function previewSlug(name: string): string {
+  return (name || '')
+    .toLowerCase()
+    .replace(/%/g, ' percent ')
+    .replace(/&/g, ' and ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+const suggestedSlug = computed(() => previewSlug(form.value.name ?? ''))
+
+/**
+ * CHECKED: the address is the generator's. The field is read-only, shows what
+ * the current name produces, and the form posts an EMPTY slug which the server
+ * rebuilds on save.
+ *
+ * UNCHECKED: the address is the editor's, stored exactly as typed — underscores
+ * included.
+ */
+const fromName = ref(true)
+
+/** The last address typed, kept while the box is checked, so unticking it
+ *  hands back what was there rather than an empty field. */
+const typedSlug = ref('')
+
+/** The address the row had when the dialog opened — what any 301 will come
+ *  from, and what {@link movesCatchAll} compares against. */
+const originalSlug = ref('')
+
+watch(fromName, (on) => {
+  if (on) {
+    const current = (form.value.slug ?? '').trim()
+    if (current !== '') typedSlug.value = current
+    form.value.slug = null
+
+    return
+  }
+
+  form.value.slug = typedSlug.value !== '' ? typedSlug.value : suggestedSlug.value
+})
+
+/** What the Link input shows and writes. Disabled while the box is checked, so
+ *  the setter cannot fire and the getter simply previews the generator. */
+const linkField = computed({
+  get: (): string => (fromName.value ? suggestedSlug.value : (form.value.slug ?? '')),
+  set: (value: string): void => {
+    typedSlug.value = value
+    form.value.slug = value
+  },
+})
+
+/**
+ * The stored address has fallen out of step with the name — "I renamed this and
+ * the link still says the old name". Surfaced as a hint, never acted on: the
+ * address moves only when someone asks it to.
+ */
+/**
+ * The ONE slug a site's code still names.
+ *
+ * `special-offers` is the catch-all type, and every site's home-page chip row
+ * hides that chip by matching this exact string (`CATCH_ALL_SLUG` in
+ * BonusCategoryNav.tsx). Moving the link leaves the category working — the
+ * 301 keeps its page reachable — but the chip stops being hidden and appears
+ * in the row. Worth saying before the save, not after.
+ */
+const movesCatchAll = computed(
+  () => editingId.value !== null && originalSlug.value === 'special-offers' && linkField.value !== 'special-offers',
+)
+
+const slugDiffers = computed(
+  () =>
+    editingId.value !== null &&
+    !fromName.value &&
+    suggestedSlug.value !== '' &&
+    (form.value.slug ?? '').trim() !== '' &&
+    (form.value.slug as string).trim() !== suggestedSlug.value,
+)
 
 // ── Icon ─────────────────────────────────────────────────────────────────────
 //
@@ -147,11 +240,17 @@ function openCreate(): void {
   editingId.value = null
   form.value = {
     name: '',
+    slug: null,
     description: null,
     icon_path: null,
     position: (items.value.at(-1)?.position ?? 0) + 10,
     active: true,
   }
+  // A new category has no address to protect, so the generator owns it until
+  // someone says otherwise.
+  typedSlug.value = ''
+  originalSlug.value = ''
+  fromName.value = true
   showDialog.value = true
 }
 
@@ -159,11 +258,19 @@ function openEdit(row: BonusCategory): void {
   editingId.value = row.id
   form.value = {
     name: row.name,
+    slug: row.slug,
     description: row.description,
     icon_path: row.icon_path,
     position: row.position,
     active: row.active,
   }
+  typedSlug.value = row.slug
+  originalSlug.value = row.slug
+  // Ticked only when the stored address is exactly what this name produces —
+  // i.e. nobody has taken it over. Set before the watcher can fire, so opening
+  // the dialog never rewrites a slug by itself.
+  fromName.value = row.slug === previewSlug(row.name)
+  if (fromName.value) form.value.slug = null
   showDialog.value = true
 }
 
@@ -181,8 +288,17 @@ async function save(): Promise<void> {
     }
     showDialog.value = false
     await reload()
-  } catch {
-    toast.add({ severity: 'error', summary: 'Error', detail: 'Could not save that category.', life: 4000 })
+  } catch (e: unknown) {
+    // The link can be rejected — taken by another category, or holding a
+    // character a URL cannot. The server says which; a generic message would
+    // leave the editor guessing at a field they can fix.
+    const data = axios.isAxiosError(e) ? (e.response?.data as ErrorResponse | undefined) : undefined
+    toast.add({
+      severity: 'error',
+      summary: 'Error',
+      detail: data?.errors?.slug?.[0] ?? data?.errors?.name?.[0] ?? data?.message ?? 'Could not save that category.',
+      life: 5000,
+    })
   } finally {
     saving.value = false
   }
@@ -341,8 +457,54 @@ onMounted(() => {
           <label class="mb-1 block text-xs font-medium text-gray-600">Name</label>
           <InputText v-model="form.name" fluid placeholder="No Deposit" />
           <p v-if="editingId" class="mt-1 text-xs text-gray-400">
-            Renaming changes the label everywhere. The URL keeps its original slug, so nothing
-            that already links here breaks.
+            Renaming changes the label everywhere. The link below does not follow it.
+          </p>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-medium text-gray-600">Link</label>
+          <InputText
+            v-model="linkField"
+            :disabled="fromName"
+            fluid
+            placeholder="type the address, e.g. no_deposit_offers"
+            :class="fromName ? 'opacity-70' : ''"
+          />
+          <!-- The MODE, under the field it governs: ticked, the generator owns
+               the address and the field is read-only; unticked, the editor owns
+               it and it is saved exactly as typed. -->
+          <label class="mt-2 flex items-start gap-2 text-xs text-gray-600">
+            <Checkbox v-model="fromName" binary />
+            <span>
+              <strong>Build the link from the name.</strong>
+              Untick to write it yourself — what you type is saved exactly as typed,
+              underscores included.
+            </span>
+          </label>
+          <p class="mt-1 text-xs text-gray-500">
+            <span class="font-mono break-all text-gray-700">/bonuses/{{ linkField || '…' }}</span>
+            <span class="text-gray-400"> — on every site that publishes the Bonus area.</span>
+          </p>
+          <p v-if="fromName" class="mt-1 text-xs text-gray-500">
+            The address follows the name while this is ticked. It is rebuilt on save, so changing
+            the name here changes the link, and a 301 is written from the old one.
+          </p>
+          <p v-else class="mt-1 text-xs text-gray-500">
+            Lowercase letters, numbers, hyphens and underscores.
+            <strong>Renaming the category does not change it</strong>, and changing it here saves a
+            301 from the old address on every site the Bonus area is on — so links already shared,
+            indexed or sent in email keep working.
+          </p>
+          <!-- Drift is the NORMAL state after a rename, not a fault: the stored
+               address is deliberately left where it is. Said once, quietly. -->
+          <p v-if="movesCatchAll" class="mt-1 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+            <strong>special-offers</strong> is the catch-all type, and each site's home-page chip
+            row hides that one chip by name. Moving this link keeps the page working through the
+            301, but the chip will start showing in the row until the sites are updated.
+          </p>
+          <p v-if="slugDiffers" class="mt-1 text-xs text-amber-700">
+            The name would now produce <span class="font-mono">{{ suggestedSlug }}</span>. The link
+            stays as it is unless you change it.
           </p>
         </div>
 
