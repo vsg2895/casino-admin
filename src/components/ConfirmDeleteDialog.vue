@@ -63,6 +63,15 @@ withDefaults(
     /** The request is in flight — spins the danger button and locks Cancel. */
     loading?: boolean
     /**
+     * The act is not allowed for THIS row, and the slot says why.
+     *
+     * For a rule the server enforces anyway (a pinned news post, a row another
+     * record depends on): the dialog still opens and still explains, it just
+     * cannot be confirmed into a guaranteed error. Not for a missing
+     * permission — that belongs on the button that opens this.
+     */
+    confirmDisabled?: boolean
+    /**
      * `danger` unless the action is reversible; then `warn`.
      *
      * `primary` exists for one case: a screen whose dialog asks either a
@@ -77,6 +86,7 @@ withDefaults(
     confirmIcon: 'pi pi-trash',
     note: undefined,
     loading: false,
+    confirmDisabled: false,
     severity: 'danger',
   },
 )
@@ -105,6 +115,7 @@ const emit = defineEmits<{ 'update:visible': [boolean]; confirm: [] }>()
         :icon="confirmIcon"
         :severity="severity"
         :loading="loading"
+        :disabled="confirmDisabled"
         @click="emit('confirm')"
       />
     </template>

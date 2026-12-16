@@ -64,6 +64,19 @@ export interface Article {
    * silently put it in the rail as well.
    */
   to_be_most_popular: boolean
+  /**
+   * Pinned by an editor: NOTHING deletes this post.
+   *
+   * News is the only content type the application deletes by itself — the
+   * rolling window on `news:scrape` and `news:delete-old` — and that deletion
+   * is permanent: the row goes, its cover goes, and the URL answers 410 Gone.
+   * While this is true the post is out of both sweeps, the admin's Delete
+   * button refuses it with a 422, and the model vetoes any other path.
+   *
+   * Meaningful on news only; nothing deletes a guide on a schedule. The public
+   * pages ignore it.
+   */
+  keep_forever: boolean
   meta_title: string | null
   meta_description: string | null
   canonical_url: string | null
@@ -106,6 +119,8 @@ export interface UpsertArticlePayload {
   active?: boolean
   featured?: boolean
   to_be_most_popular?: boolean
+  /** Pin the post against every automatic deletion. See `Article.keep_forever`. */
+  keep_forever?: boolean
   meta_title?: string | null
   meta_description?: string | null
   canonical_url?: string | null

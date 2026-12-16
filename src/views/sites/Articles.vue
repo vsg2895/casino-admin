@@ -253,6 +253,16 @@ const editingIngestedDraft = ref(false)
 
 const NOT_REWRITTEN_HINT = 'Not rewritten yet. Run php artisan news:rewrite first, then approve it.'
 
+/**
+ * One sentence, used on the list toggle, in the form and nowhere else — the
+ * wording has to match in both places, because the two controls set the same
+ * flag and an editor who reads them differently will trust the wrong one.
+ */
+const KEEP_FOREVER_HINT =
+  'Never deleted: this post is skipped by the rolling news window and by news:delete-old, '
+  + 'and the Delete button refuses it while this is on. News deletion is permanent, so this '
+  + 'is the only way to hold a post on the site indefinitely.'
+
 /** Tags stripped: an editor's empty `<p></p>` is still no body. */
 const formHasBody = computed(() => (form.value.body ?? '').replace(/<[^>]*>/g, '').trim() !== '')
 
@@ -269,6 +279,8 @@ const blank = (): ArticleForm => ({
   active: true,
   featured: false,
   to_be_most_popular: false,
+  // Off by default: pinning a post against deletion is a decision per post.
+  keep_forever: false,
   meta_title: null,
   meta_description: null,
   // News starts out of search: it is indexed only once it clears the bar
@@ -292,6 +304,7 @@ type ArticleForm = UpsertArticlePayload & {
   active: boolean
   featured: boolean
   to_be_most_popular: boolean
+  keep_forever: boolean
   meta_title: string | null
   meta_description: string | null
 }
@@ -410,6 +423,7 @@ async function openEdit(a: Article): Promise<void> {
       active: full.active ?? true,
       featured: full.featured ?? false,
       to_be_most_popular: full.to_be_most_popular ?? false,
+      keep_forever: full.keep_forever ?? false,
       meta_title: full.meta_title,
       meta_description: full.meta_description,
       noindex: full.noindex,
@@ -455,6 +469,7 @@ async function patchRow(row: Article, changes: Partial<Article>): Promise<void> 
         active: full.active ?? true,
         featured: full.featured ?? false,
         to_be_most_popular: full.to_be_most_popular ?? false,
+        keep_forever: full.keep_forever ?? false,
         meta_title: full.meta_title,
         meta_description: full.meta_description,
         canonical_url: full.canonical_url,
@@ -488,6 +503,10 @@ function toggleFeatured(row: Article, value: boolean): void {
 
 function toggleMostPopular(row: Article, value: boolean): void {
   void patchRow(row, { to_be_most_popular: value })
+}
+
+function toggleKeepForever(row: Article, value: boolean): void {
+  void patchRow(row, { keep_forever: value })
 }
 
 /**
@@ -763,6 +782,21 @@ onMounted(async () => {
           </template>
         </Column>
 
+        <!-- News only, because news is the only thing deleted automatically.
+             In the LIST as well as the form: the posts worth keeping are
+             spotted while scanning the feed, and making that a four-click trip
+             through the editor is how the rolling window takes one anyway. -->
+        <Column v-if="articleType === 'news'" header="Keep forever" :style="{ width: '115px' }">
+          <template #body="{ data }">
+            <ToggleSwitch
+              :model-value="data.keep_forever"
+              :disabled="busyId === data.id"
+              :title="KEEP_FOREVER_HINT"
+              @update:model-value="(v) => toggleKeepForever(data, v)"
+            />
+          </template>
+        </Column>
+
         <Column header="Status" :style="{ width: '120px' }">
           <template #body="{ data }">
             <Tag :value="status(data).label" :severity="status(data).severity" />
@@ -904,6 +938,16 @@ onMounted(async () => {
           <ToggleSwitch v-model="form.to_be_most_popular" />
         </div>
 
+        <div v-if="articleType === 'news'" class="flex items-center justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+          <div>
+            <label class="text-sm font-medium text-gray-800">Keep forever</label>
+            <p class="mt-0.5 text-xs text-gray-600">
+              {{ KEEP_FOREVER_HINT }}
+            </p>
+          </div>
+          <ToggleSwitch v-model="form.keep_forever" />
+        </div>
+
         <div class="border-t border-gray-100 pt-3">
           <label class="mb-2 block text-sm text-gray-700">Byline</label>
           <BylineFields v-model="byline" :site-id="siteId" />
@@ -934,13 +978,21 @@ onMounted(async () => {
     <ConfirmDeleteDialog
       :visible="deleting !== null"
       :header="articleType === 'news' ? 'Delete news post' : 'Delete guide'"
+      :confirm-disabled="deleting?.keep_forever === true"
       @update:visible="deleting = null"
       @confirm="confirmDelete"
     >
       <p class="mb-2">Delete <strong>{{ deleting?.title }}</strong>?</p>
+      <!-- Said BEFORE the confirm, not after a 422: the server refuses a pinned
+           post, and letting the editor press Delete only to read the reason in
+           a toast is a worse way to learn the same thing. -->
+      <p v-if="deleting?.keep_forever" class="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        This post is marked <strong>Keep forever</strong>, so it cannot be deleted. Turn that
+        toggle off first if you really mean to remove it.
+      </p>
       <!-- News is deleted for good; the backend keeps only its URL, which
            answers 410 Gone, and unwraps links to it (NewsRemovalService). -->
-      <p v-if="articleType === 'news'" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      <p v-else-if="articleType === 'news'" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
         This is permanent and cannot be undone. Its URL will answer 410 Gone, links to it from
         other articles become plain text, and it leaves the sitemaps. Add a redirect first if
         other websites link to it.
