@@ -42,12 +42,17 @@ import { useToast } from 'primevue/usetoast'
 import axios from 'axios'
 import * as api from '@/api/bonusTemplates'
 import { useSitesStore } from '@/stores/sitesStore'
+import ImageUrlField from '@/components/forms/ImageUrlField.vue'
+import OptionalBlockLabel from '@/components/forms/OptionalBlockLabel.vue'
 import type {
   BonusTemplate,
   BonusTemplateAudience,
   BonusTemplateCasinoOption,
+  BonusTemplateColors,
+  BonusTemplateFooterLink,
   BonusTemplateMessage,
   BonusTemplateOfferTerm,
+  BonusTemplateOptionalBlock,
   BonusTemplateScope,
   UpsertBonusTemplatePayload,
 } from '@shared/types/bonusTemplate'
@@ -123,6 +128,45 @@ const BONUS_PLACEHOLDERS = [
   PH.bonusTerms,
 ].join(', ')
 
+/**
+ * The palette, in the order the editor lists it, with the surface each colour
+ * paints.
+ *
+ * ONE list drives the form state, the payload, the hydration and the pickers,
+ * so a colour cannot be added to the type and then silently not saved.
+ */
+const COLOR_FIELDS: { key: keyof BonusTemplateColors; label: string; hint: string }[] = [
+  { key: 'background_color', label: 'Page background', hint: 'The canvas around the message card.' },
+  { key: 'body_background_color', label: 'Card background', hint: 'Behind the copy, banner and ticket.' },
+  { key: 'header_color', label: 'Header band', hint: 'The coloured strip carrying the brand name.' },
+  { key: 'heading_color', label: 'Heading', hint: 'The large title and the ticket values.' },
+  { key: 'text_color', label: 'Body text', hint: 'The intro paragraph.' },
+  { key: 'secondary_text_color', label: 'Closing text', hint: 'The paragraph under the offer.' },
+  { key: 'muted_text_color', label: 'Fine print', hint: 'Disclaimer, notice and ticket labels.' },
+  { key: 'button_color', label: 'Buttons', hint: 'Both buttons, the confirmation strip and the ticket amount.' },
+  { key: 'accent_color', label: 'Accent', hint: 'Eyebrow label and the notice rule.' },
+  { key: 'footer_background_color', label: 'Footer background', hint: 'The band below the card.' },
+  { key: 'footer_text_color', label: 'Footer text', hint: 'Tagline, disclosure and legal lines.' },
+  { key: 'footer_link_color', label: 'Footer links', hint: 'Navigation, contact and the opt-out.' },
+]
+
+/**
+ * An empty palette: every colour unset, which the server reads as INHERIT.
+ *
+ * Empty rather than a hard-coded hex on purpose. A default here would make a
+ * brand-new campaign override its brand's palette from the moment it is
+ * created, which is the opposite of what the colour section is for.
+ */
+function blankColors(): Record<keyof BonusTemplateColors, string> {
+  return Object.fromEntries(COLOR_FIELDS.map((f) => [f.key, ''])) as Record<
+    keyof BonusTemplateColors,
+    string
+  >
+}
+
+/** The ticket is a row of columns in a 600px email, not a table. */
+const MAX_FOOTER_LINKS = 6
+
 const form = reactive<{
   name: string
   site_id: number | null
@@ -136,16 +180,40 @@ const form = reactive<{
    */
   subject: string
   preheader: string
+  header_brand_text: string
+  confirmation_text: string
   eyebrow_text: string
   heading: string
   intro_text: string
   hero_image_url: string
   hero_url: string
+  top_button_text: string
+  top_button_url: string
   cta_button_text: string
   cta_button_url: string
   highlight_text: string
   offer_terms: BonusTemplateOfferTerm[]
   secondary_text: string
+  disclaimer_text: string
+  responsible_notice_text: string
+  footer_tagline: string
+  footer_links: BonusTemplateFooterLink[]
+  affiliate_disclosure_text: string
+  reason_text: string
+  age_disclaimer_text: string
+  postal_address: string
+  contact_email: string
+  email_preferences_label: string
+  email_preferences_url: string
+  copyright_text: string
+  unsubscribe_label: string
+  /** Null, not 0 — "not set" has to stay distinct from a real size. */
+  intro_text_font_size: number | null
+  button_text_font_size: number | null
+  intro_text_background_color: string
+  /** The palette. Empty string means "inherit the brand's colour". */
+  colors: Record<keyof BonusTemplateColors, string>
+  hidden_blocks: BonusTemplateOptionalBlock[]
   audience: BonusTemplateAudience
   recipient_scope: BonusTemplateScope
   recipient_site_ids: number[]
@@ -159,16 +227,38 @@ const form = reactive<{
   from_email: '',
   subject: '',
   preheader: '',
+  header_brand_text: '',
+  confirmation_text: '',
   eyebrow_text: '',
   heading: '',
   intro_text: '',
   hero_image_url: '',
   hero_url: '',
+  top_button_text: '',
+  top_button_url: '',
   cta_button_text: '',
   cta_button_url: '',
   highlight_text: '',
   offer_terms: [],
   secondary_text: '',
+  disclaimer_text: '',
+  responsible_notice_text: '',
+  footer_tagline: '',
+  footer_links: [],
+  affiliate_disclosure_text: '',
+  reason_text: '',
+  age_disclaimer_text: '',
+  postal_address: '',
+  contact_email: '',
+  email_preferences_label: '',
+  email_preferences_url: '',
+  copyright_text: '',
+  unsubscribe_label: '',
+  intro_text_font_size: null,
+  button_text_font_size: null,
+  intro_text_background_color: '',
+  colors: blankColors(),
+  hidden_blocks: [],
   audience: 'newsletter',
   recipient_scope: 'all_sites',
   recipient_site_ids: [],
@@ -201,8 +291,97 @@ function messagePayload(): Partial<BonusTemplateMessage> {
       .map((t) => ({ label: t.label.trim(), value: t.value.trim() }))
       .filter((t) => t.label !== '' && t.value !== ''),
     secondary_text: orNull(form.secondary_text),
+
+    header_brand_text: orNull(form.header_brand_text),
+    confirmation_text: orNull(form.confirmation_text),
+    top_button_text: orNull(form.top_button_text),
+    top_button_url: orNull(form.top_button_url),
+    disclaimer_text: orNull(form.disclaimer_text),
+    responsible_notice_text: orNull(form.responsible_notice_text),
+
+    footer_tagline: orNull(form.footer_tagline),
+    // Same rule as the ticket: a half-filled row is dropped rather than sent.
+    footer_links: form.footer_links
+      .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
+      .filter((l) => l.label !== '' && l.url !== ''),
+    affiliate_disclosure_text: orNull(form.affiliate_disclosure_text),
+    reason_text: orNull(form.reason_text),
+    age_disclaimer_text: orNull(form.age_disclaimer_text),
+    postal_address: orNull(form.postal_address),
+    contact_email: orNull(form.contact_email),
+    email_preferences_label: orNull(form.email_preferences_label),
+    email_preferences_url: orNull(form.email_preferences_url),
+    copyright_text: orNull(form.copyright_text),
+    unsubscribe_label: orNull(form.unsubscribe_label),
+
+    intro_text_font_size: form.intro_text_font_size,
+    button_text_font_size: form.button_text_font_size,
+    intro_text_background_color: orNull(form.intro_text_background_color),
+
+    /*
+     * The palette, one key at a time.
+     *
+     * Spread rather than listed, and every unset colour posted as null — NOT
+     * omitted. Omitting it would leave a colour the operator just cleared at
+     * its stored value, so "reset to the brand" would appear to work and then
+     * come back on the next load.
+     */
+    ...(Object.fromEntries(
+      COLOR_FIELDS.map((f) => [f.key, orNull(form.colors[f.key])]),
+    ) as Partial<BonusTemplateColors>),
+
+    hidden_blocks: [...form.hidden_blocks],
   }
 }
+
+function addFooterLink(): void {
+  if (form.footer_links.length < MAX_FOOTER_LINKS) form.footer_links.push({ label: '', url: '' })
+}
+
+function removeFooterLink(index: number): void {
+  form.footer_links.splice(index, 1)
+}
+
+/**
+ * Hand every colour back to the brand.
+ *
+ * Clears the campaign's own values rather than writing the inherited ones in:
+ * copying them would freeze today's brand palette into the campaign, so a
+ * later change to the site's Promotion Emails row would stop reaching it.
+ */
+function resetColors(): void {
+  form.colors = blankColors()
+  form.intro_text_background_color = ''
+}
+
+/**
+ * What an empty field will actually render as — the branding site's value,
+ * resolved by the server through the same service the mailer uses.
+ *
+ * Shown as placeholder text, never written into the field: an operator has to
+ * be able to tell "inherited" from "typed", because only the second one
+ * survives a change to the brand's own template.
+ */
+const inherited = computed(() => stored.value?.inherited ?? null)
+
+/** The resolved colour behind an unset picker. */
+function inheritedColor(key: keyof BonusTemplateColors): string {
+  return inherited.value?.colors?.[key] ?? '#000000'
+}
+
+/**
+ * The public origin of the brand this campaign sends AS.
+ *
+ * Handed to ImageUrlField so an uploaded banner is written as
+ * `<brand>/media/<path>` — the sending domain in the inbox rather than the API
+ * host every one of the 32 sites shares. Null while no brand is chosen, which
+ * the field treats as "write the API's own URL".
+ */
+const brandSiteUrl = computed<string | null>(() => {
+  const site = sitesStore.sites.find((s) => s.id === form.site_id)
+
+  return site === undefined ? null : `https://${site.domain}`
+})
 
 function addOfferTerm(): void {
   if (form.offer_terms.length < MAX_OFFER_TERMS) form.offer_terms.push({ label: '', value: '' })
@@ -407,6 +586,38 @@ async function load(id: number): Promise<void> {
     // Fresh objects, for the same reason recipient_site_ids is copied below.
     offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
     secondary_text: t.secondary_text ?? '',
+
+    header_brand_text: t.header_brand_text ?? '',
+    confirmation_text: t.confirmation_text ?? '',
+    top_button_text: t.top_button_text ?? '',
+    top_button_url: t.top_button_url ?? '',
+    disclaimer_text: t.disclaimer_text ?? '',
+    responsible_notice_text: t.responsible_notice_text ?? '',
+
+    footer_tagline: t.footer_tagline ?? '',
+    footer_links: (t.footer_links ?? []).map((link) => ({ ...link })),
+    affiliate_disclosure_text: t.affiliate_disclosure_text ?? '',
+    reason_text: t.reason_text ?? '',
+    age_disclaimer_text: t.age_disclaimer_text ?? '',
+    postal_address: t.postal_address ?? '',
+    contact_email: t.contact_email ?? '',
+    email_preferences_label: t.email_preferences_label ?? '',
+    email_preferences_url: t.email_preferences_url ?? '',
+    copyright_text: t.copyright_text ?? '',
+    unsubscribe_label: t.unsubscribe_label ?? '',
+
+    intro_text_font_size: t.intro_text_font_size,
+    button_text_font_size: t.button_text_font_size,
+    intro_text_background_color: t.intro_text_background_color ?? '',
+
+    // Null stays '' — an unset colour must not become a literal one, or the
+    // campaign would stop tracking the brand the first time it is saved.
+    colors: Object.fromEntries(
+      COLOR_FIELDS.map((f) => [f.key, t[f.key] ?? '']),
+    ) as Record<keyof BonusTemplateColors, string>,
+
+    hidden_blocks: [...(t.hidden_blocks ?? [])],
+
     audience: t.audience,
     recipient_scope: t.recipient_scope,
     // Fresh array: the form must never share a reference with the loaded
@@ -1055,10 +1266,43 @@ function err(field: string): string | undefined {
               <p v-if="err('subject')" class="mt-1 text-xs text-red-600">{{ err('subject') }}</p>
             </div>
             <div>
-              <label class="mb-1 block text-xs font-medium text-gray-600">Preview (preheader) text</label>
+              <OptionalBlockLabel
+                label="Preview (preheader) text"
+                block="preheader"
+                v-model:hidden="form.hidden_blocks"
+              />
               <InputText v-model="form.preheader" fluid />
               <p class="mt-1 text-xs text-gray-400">Hidden snippet shown next to the subject in the inbox.</p>
               <p v-if="err('preheader')" class="mt-1 text-xs text-red-600">{{ err('preheader') }}</p>
+            </div>
+            <div>
+              <OptionalBlockLabel
+                label="Header brand text"
+                block="header_brand_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.header_brand_text"
+                fluid
+                :placeholder="inherited?.header_brand_text ?? 'The brand name'"
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                Shown in the coloured header band and linked to the offer. Empty uses the brand's own
+                name.
+              </p>
+              <p v-if="err('header_brand_text')" class="mt-1 text-xs text-red-600">{{ err('header_brand_text') }}</p>
+            </div>
+            <div>
+              <OptionalBlockLabel
+                label="Confirmation strip"
+                block="confirmation_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText v-model="form.confirmation_text" fluid placeholder="✓ Your exclusive offer is unlocked" />
+              <p class="mt-1 text-xs text-gray-400">
+                One line directly under the band. Empty leaves the strip out.
+              </p>
+              <p v-if="err('confirmation_text')" class="mt-1 text-xs text-red-600">{{ err('confirmation_text') }}</p>
             </div>
           </div>
         </section>
@@ -1091,10 +1335,97 @@ function err(field: string): string | undefined {
               </p>
             </div>
             <div>
-              <label class="mb-1 block text-xs font-medium text-gray-600">Closing text</label>
+              <OptionalBlockLabel
+                label="Closing text"
+                block="secondary_text"
+                v-model:hidden="form.hidden_blocks"
+              />
               <Textarea v-model="form.secondary_text" rows="3" auto-resize fluid />
-              <p class="mt-1 text-xs text-gray-400">Reassurance or fine print, after the offer.</p>
+              <p class="mt-1 text-xs text-gray-400">Reassurance, after the offer.</p>
               <p v-if="err('secondary_text')" class="mt-1 text-xs text-red-600">{{ err('secondary_text') }}</p>
+            </div>
+            <div>
+              <OptionalBlockLabel
+                label="Disclaimer"
+                block="disclaimer_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <Textarea
+                v-model="form.disclaimer_text"
+                rows="2"
+                auto-resize
+                fluid
+                :placeholder="inherited?.disclaimer_text ?? ''"
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                Fine print about the offer. Empty uses the brand's Promotion Email wording — to drop
+                the line entirely, use Remove.
+              </p>
+              <p v-if="err('disclaimer_text')" class="mt-1 text-xs text-red-600">{{ err('disclaimer_text') }}</p>
+            </div>
+            <div>
+              <OptionalBlockLabel
+                label="Responsible gambling notice"
+                block="responsible_notice_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <Textarea
+                v-model="form.responsible_notice_text"
+                rows="2"
+                auto-resize
+                fluid
+                placeholder="**18+ · Gamble responsibly.** Set a limit before you play."
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                Rendered in its own ruled block, away from the offer copy.
+              </p>
+              <p v-if="err('responsible_notice_text')" class="mt-1 text-xs text-red-600">{{ err('responsible_notice_text') }}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Intro size (px)</label>
+                <InputNumber
+                  v-model="form.intro_text_font_size"
+                  :min="12"
+                  :max="32"
+                  show-buttons
+                  fluid
+                  placeholder="16"
+                />
+                <p v-if="err('intro_text_font_size')" class="mt-1 text-xs text-red-600">{{ err('intro_text_font_size') }}</p>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Button label size (px)</label>
+                <InputNumber
+                  v-model="form.button_text_font_size"
+                  :min="12"
+                  :max="24"
+                  show-buttons
+                  fluid
+                  placeholder="16"
+                />
+                <p v-if="err('button_text_font_size')" class="mt-1 text-xs text-red-600">{{ err('button_text_font_size') }}</p>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Intro panel</label>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    class="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300"
+                    :value="form.intro_text_background_color === '' ? '#ffffff' : form.intro_text_background_color"
+                    @input="form.intro_text_background_color = ($event.target as HTMLInputElement).value"
+                  />
+                  <Button
+                    v-if="form.intro_text_background_color !== ''"
+                    label="None"
+                    size="small"
+                    text
+                    severity="secondary"
+                    @click="form.intro_text_background_color = ''"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-gray-400">Panel behind the intro. None by default.</p>
+              </div>
             </div>
           </div>
         </section>
@@ -1108,20 +1439,25 @@ function err(field: string): string | undefined {
           </p>
           <div class="space-y-3">
             <div>
-              <label class="mb-1 block text-xs font-medium text-gray-600">Banner image URL</label>
-              <InputText v-model="form.hero_image_url" fluid placeholder="https://…" />
+              <OptionalBlockLabel
+                label="Banner image URL"
+                block="hero_image_url"
+                remove-label="Remove image"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <!-- Upload, or paste a URL. Uploading stores the file on our own
+                   disk and writes the BRAND's link here, so the mail points at
+                   a host we control rather than at the affiliate's — see
+                   ImageUrlField. The thumbnail comes with it. -->
+              <ImageUrlField
+                v-model="form.hero_image_url"
+                :site-url="brandSiteUrl"
+                placeholder="https://… (or upload)"
+              />
               <p v-if="err('hero_image_url')" class="mt-1 text-xs text-red-600">{{ err('hero_image_url') }}</p>
               <p v-else class="mt-1 text-xs text-gray-400">
                 Recommended <strong>600×300</strong>. Empty leaves the banner out entirely.
               </p>
-              <!-- The image itself, because a URL is not something anybody can
-                   check by reading it. -->
-              <img
-                v-if="form.hero_image_url.trim() !== ''"
-                :src="form.hero_image_url"
-                alt=""
-                class="mt-2 w-full rounded-lg border border-gray-200 object-cover"
-              />
               <Button
                 v-if="bannerDiffersFromBonus"
                 label="Use this bonus's banner"
@@ -1133,12 +1469,40 @@ function err(field: string): string | undefined {
               />
             </div>
             <div>
-              <label class="mb-1 block text-xs font-medium text-gray-600">Banner link</label>
+              <OptionalBlockLabel
+                label="Banner link"
+                block="hero_url"
+                remove-label="Remove link"
+                v-model:hidden="form.hidden_blocks"
+              />
               <InputText v-model="form.hero_url" fluid placeholder="https://example.com/offer" />
               <p class="mt-1 text-xs text-gray-400">
                 Empty sends the banner to the casino link above — which is almost always right.
               </p>
               <p v-if="err('hero_url')" class="mt-1 text-xs text-red-600">{{ err('hero_url') }}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <OptionalBlockLabel
+                  label="Top button text"
+                  block="top_button_text"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.top_button_text" fluid placeholder="See the offer" />
+                <p class="mt-1 text-xs text-gray-400">Sits under the banner. Empty hides it.</p>
+                <p v-if="err('top_button_text')" class="mt-1 text-xs text-red-600">{{ err('top_button_text') }}</p>
+              </div>
+              <div>
+                <OptionalBlockLabel
+                  label="Top button link"
+                  block="top_button_url"
+                  remove-label="Remove link"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.top_button_url" fluid placeholder="https://example.com/offer" />
+                <p class="mt-1 text-xs text-gray-400">Empty uses the casino link.</p>
+                <p v-if="err('top_button_url')" class="mt-1 text-xs text-red-600">{{ err('top_button_url') }}</p>
+              </div>
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -1196,6 +1560,239 @@ function err(field: string): string | undefined {
                 <Button icon="pi pi-trash" size="small" text severity="danger" @click="removeOfferTerm(i)" />
               </div>
               <p v-if="err('offer_terms')" class="mt-1 text-xs text-red-600">{{ err('offer_terms') }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Footer ──
+             Everything below the message card. The three identity lines fall
+             back to the brand's Promotion Emails row when left empty, which is
+             what every campaign did before this section existed — so clearing
+             one restores the brand's version rather than removing the line.
+             Remove is what removes it. -->
+        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">Footer</h3>
+          <p class="mb-3 text-xs text-gray-400">
+            Empty fields marked <em>inherited</em> use the brand's Promotion Email. Use
+            <strong>Remove</strong> to leave a line out instead — clearing the text brings the
+            brand's version back.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <OptionalBlockLabel
+                label="Footer tagline"
+                block="footer_tagline"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <Textarea
+                v-model="form.footer_tagline"
+                rows="2"
+                auto-resize
+                fluid
+                :placeholder="`${PH.siteName} — an independent guide to online casinos.`"
+              />
+              <p v-if="err('footer_tagline')" class="mt-1 text-xs text-red-600">{{ err('footer_tagline') }}</p>
+            </div>
+
+            <div>
+              <div class="mb-1 flex items-center justify-between">
+                <label class="block text-xs font-medium text-gray-600">Footer links</label>
+                <Button
+                  label="Add link"
+                  icon="pi pi-plus"
+                  size="small"
+                  text
+                  :disabled="form.footer_links.length >= MAX_FOOTER_LINKS"
+                  @click="addFooterLink"
+                />
+              </div>
+              <p v-if="form.footer_links.length === 0" class="text-xs text-gray-400">
+                No links. Add up to {{ MAX_FOOTER_LINKS }}, e.g. About / {{ PH.siteUrl }}/about.
+              </p>
+              <div v-for="(link, i) in form.footer_links" :key="i" class="mb-2 flex items-center gap-2">
+                <InputText v-model="link.label" class="w-2/5" placeholder="Label (e.g. Privacy Policy)" />
+                <InputText v-model="link.url" class="flex-1" placeholder="https://…" />
+                <Button icon="pi pi-trash" size="small" text severity="danger" @click="removeFooterLink(i)" />
+              </div>
+              <p v-if="err('footer_links')" class="mt-1 text-xs text-red-600">{{ err('footer_links') }}</p>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Affiliate disclosure"
+                block="affiliate_disclosure_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <Textarea
+                v-model="form.affiliate_disclosure_text"
+                rows="2"
+                auto-resize
+                fluid
+                placeholder="Some links in this email earn us a commission, which never influences a rating."
+              />
+              <p v-if="err('affiliate_disclosure_text')" class="mt-1 text-xs text-red-600">{{ err('affiliate_disclosure_text') }}</p>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Reason for receipt"
+                block="reason_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.reason_text"
+                fluid
+                placeholder="You're getting this because you confirmed your subscription."
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                Reminds the reader they opted in, so they reach for Unsubscribe instead of Spam.
+              </p>
+              <p v-if="err('reason_text')" class="mt-1 text-xs text-red-600">{{ err('reason_text') }}</p>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Age disclaimer"
+                block="age_disclaimer_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.age_disclaimer_text"
+                fluid
+                placeholder="18+ only. Gambling can be addictive — play responsibly."
+              />
+              <p v-if="err('age_disclaimer_text')" class="mt-1 text-xs text-red-600">{{ err('age_disclaimer_text') }}</p>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Postal address"
+                block="postal_address"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.postal_address"
+                fluid
+                :placeholder="inherited?.postal_address || 'Inherited from the brand'"
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                CAN-SPAM requires a real one, and mailbox providers weigh it for inbox placement.
+              </p>
+              <p v-if="err('postal_address')" class="mt-1 text-xs text-red-600">{{ err('postal_address') }}</p>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Contact email"
+                block="contact_email"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.contact_email"
+                fluid
+                :placeholder="inherited?.contact_email || 'Inherited from the brand'"
+              />
+              <p class="mt-1 text-xs text-gray-400">A monitored mailbox that accepts replies.</p>
+              <p v-if="err('contact_email')" class="mt-1 text-xs text-red-600">{{ err('contact_email') }}</p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <OptionalBlockLabel
+                  label="Email preferences label"
+                  block="email_preferences_label"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.email_preferences_label" fluid placeholder="Email preferences" />
+                <p v-if="err('email_preferences_label')" class="mt-1 text-xs text-red-600">{{ err('email_preferences_label') }}</p>
+              </div>
+              <div>
+                <OptionalBlockLabel
+                  label="Email preferences URL"
+                  block="email_preferences_url"
+                  remove-label="Remove link"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.email_preferences_url" fluid :placeholder="`${PH.siteUrl}/email-preferences`" />
+                <p v-if="err('email_preferences_url')" class="mt-1 text-xs text-red-600">{{ err('email_preferences_url') }}</p>
+              </div>
+            </div>
+
+            <div>
+              <OptionalBlockLabel
+                label="Copyright line"
+                block="copyright_text"
+                v-model:hidden="form.hidden_blocks"
+              />
+              <InputText
+                v-model="form.copyright_text"
+                fluid
+                :placeholder="inherited?.copyright_text || `© ${PH.year} ${PH.siteName}`"
+              />
+              <p v-if="err('copyright_text')" class="mt-1 text-xs text-red-600">{{ err('copyright_text') }}</p>
+            </div>
+
+            <!-- NOT an optional block, and that is deliberate: the opt-out link
+                 itself is never removable. Only its wording is editable. -->
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Unsubscribe label</label>
+              <InputText
+                v-model="form.unsubscribe_label"
+                fluid
+                placeholder="Unsubscribe from this casino's offers"
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                The link is always shown. Empty names the casino, because this opt-out stops
+                <strong>this brand's</strong> campaigns and leaves the newsletter running — a bare
+                “Unsubscribe” would promise more than it does.
+              </p>
+              <p v-if="err('unsubscribe_label')" class="mt-1 text-xs text-red-600">{{ err('unsubscribe_label') }}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Colours ──
+             Every picker starts on the brand's colour. Touching one makes this
+             campaign own it; Reset hands them all back, so a later change to
+             the brand's palette reaches this campaign again. -->
+        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div class="mb-1 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-gray-800">Colours</h3>
+            <Button
+              label="Reset to brand"
+              icon="pi pi-replay"
+              size="small"
+              text
+              severity="secondary"
+              @click="resetColors"
+            />
+          </div>
+          <p class="mb-3 text-xs text-gray-400">
+            Each colour is inherited from the brand's Promotion Email until you set it here.
+            <strong>Reset to brand</strong> clears them again — it does not copy today's values in,
+            so the campaign keeps following the brand.
+          </p>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div v-for="field in COLOR_FIELDS" :key="field.key">
+              <label class="mb-1 block text-xs font-medium text-gray-600">{{ field.label }}</label>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  class="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300"
+                  :value="form.colors[field.key] === '' ? inheritedColor(field.key) : form.colors[field.key]"
+                  @input="form.colors[field.key] = ($event.target as HTMLInputElement).value"
+                />
+                <InputText
+                  v-model="form.colors[field.key]"
+                  class="flex-1"
+                  :placeholder="inheritedColor(field.key)"
+                />
+              </div>
+              <p class="mt-1 text-xs text-gray-400">
+                {{ field.hint }}
+                <span v-if="form.colors[field.key] === ''" class="text-gray-300">· inherited</span>
+              </p>
+              <p v-if="err(field.key)" class="mt-1 text-xs text-red-600">{{ err(field.key) }}</p>
             </div>
           </div>
         </section>

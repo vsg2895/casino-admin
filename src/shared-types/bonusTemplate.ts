@@ -57,16 +57,105 @@ export interface BonusTemplateOfferTerm {
 }
 
 /**
- * The message, block by block — the same structure the post-verification
- * promotion has. An empty block is not rendered; there is no separate
- * "hidden" flag, so the text is the only thing to keep true.
- *
- * `intro_text` and `secondary_text` honour `**bold**`. Every block accepts
- * `{{placeholders}}`.
+ * One footer navigation link. Both halves required, same rule as the ticket.
  */
-export interface BonusTemplateMessage {
+export interface BonusTemplateFooterLink {
+  label: string
+  url: string
+}
+
+/**
+ * Every block an operator may switch OFF while keeping its text.
+ *
+ * Hiding writes the field's name into `hidden_blocks`; the value itself stays
+ * in the database, so restoring a block is a toggle and never a retype. That is
+ * also why clearing a field is NOT the way to remove a line — an empty value
+ * means "inherit the branding site's", not "show nothing".
+ *
+ * The opt-out link is deliberately absent and must stay absent: this is
+ * marketing mail, and whether the reader can leave is not a layout choice.
+ */
+export type BonusTemplateOptionalBlock =
+  | 'preheader'
+  | 'header_brand_text'
+  | 'confirmation_text'
+  | 'eyebrow_text'
+  | 'heading'
+  | 'intro_text'
+  | 'hero_image_url'
+  | 'hero_url'
+  | 'top_button_text'
+  | 'top_button_url'
+  | 'highlight_text'
+  | 'offer_terms'
+  | 'cta_button_text'
+  | 'cta_button_url'
+  | 'secondary_text'
+  | 'disclaimer_text'
+  | 'responsible_notice_text'
+  | 'footer_tagline'
+  | 'footer_links'
+  | 'affiliate_disclosure_text'
+  | 'reason_text'
+  | 'age_disclaimer_text'
+  | 'postal_address'
+  | 'contact_email'
+  | 'email_preferences_label'
+  | 'email_preferences_url'
+  | 'copyright_text'
+
+/**
+ * The palette, one entry per painted surface.
+ *
+ * Deliberately the same keys the promotion templates use, which is what makes
+ * inheritance a plain lookup. Every value is nullable HERE and never null in
+ * `BonusTemplateInherited['colors']`: null on the campaign means "use the
+ * branding site's", and the resolved map is what the pickers display.
+ */
+export interface BonusTemplateColors {
+  background_color: string | null
+  body_background_color: string | null
+  header_color: string | null
+  heading_color: string | null
+  text_color: string | null
+  secondary_text_color: string | null
+  muted_text_color: string | null
+  button_color: string | null
+  accent_color: string | null
+  footer_background_color: string | null
+  footer_text_color: string | null
+  footer_link_color: string | null
+}
+
+/**
+ * The message, block by block — the same field set the post-verification
+ * promotion has, which is what this editor is built to match.
+ *
+ * ── NULL MEANS INHERIT, NOT EMPTY ──────────────────────────────────────────
+ * For `postal_address`, `contact_email`, `copyright_text`, `disclaimer_text`,
+ * `unsubscribe_label`, `header_brand_text` and every colour, an empty value
+ * falls back to the BRANDING site's Promotion Emails row and then to a design
+ * default. That is what every campaign did before these fields existed, so an
+ * untouched campaign renders exactly as it always has. `inherited` on the
+ * record carries what those fallbacks currently resolve to, for the editor to
+ * show as placeholder text.
+ *
+ * To remove a line, hide it (`hidden_blocks`) — clearing it restores the
+ * brand's version instead.
+ *
+ * The rich blocks honour `**bold**`: `intro_text`, `secondary_text`,
+ * `disclaimer_text`, `responsible_notice_text`, `footer_tagline` and
+ * `affiliate_disclosure_text`. Every block accepts `{{placeholders}}`.
+ */
+export interface BonusTemplateMessage extends BonusTemplateColors {
   subject: string
   preheader: string | null
+
+  /** The coloured header band. Empty inherits the branding site's name. */
+  header_brand_text: string | null
+  /** One-line strip under the band — the fact, not more marketing. */
+  confirmation_text: string | null
+
   /** Small uppercase line above the heading. */
   eyebrow_text: string | null
   heading: string | null
@@ -76,6 +165,11 @@ export interface BonusTemplateMessage {
   hero_image_url: string | null
   /** Where the banner points. Empty falls back to the bonus's own link. */
   hero_url: string | null
+
+  /** The button under the banner. Both halves needed, or it is not drawn. */
+  top_button_text: string | null
+  top_button_url: string | null
+
   cta_button_text: string | null
   /** Empty falls back to the bonus's own link. */
   cta_button_url: string | null
@@ -84,6 +178,60 @@ export interface BonusTemplateMessage {
   offer_terms: BonusTemplateOfferTerm[]
   /** The closing paragraph, under the offer. */
   secondary_text: string | null
+  /** Fine print about the offer. Empty inherits the branding site's. */
+  disclaimer_text: string | null
+  /** 18+ / responsible gambling. Rendered in its own ruled block. */
+  responsible_notice_text: string | null
+
+  // ── Footer ────────────────────────────────────────────────────────────────
+  footer_tagline: string | null
+  footer_links: BonusTemplateFooterLink[]
+  affiliate_disclosure_text: string | null
+  /** Why this message arrived — what keeps a reader off the Spam button. */
+  reason_text: string | null
+  age_disclaimer_text: string | null
+  /** CAN-SPAM requires a real one. Empty inherits the branding site's. */
+  postal_address: string | null
+  /** A monitored mailbox, rendered as `mailto:`. */
+  contact_email: string | null
+  /** "Get fewer" beside the opt-out, for a reader who does not want to go. */
+  email_preferences_label: string | null
+  email_preferences_url: string | null
+  copyright_text: string | null
+  /**
+   * What the opt-out link SAYS. Empty falls back to a casino-aware label,
+   * because this stream's opt-out stops ONE brand's campaigns and a bare
+   * "Unsubscribe" would promise more than it does.
+   */
+  unsubscribe_label: string | null
+
+  // ── Typography, in px. Null uses the layout's own 16. ─────────────────────
+  intro_text_font_size: number | null
+  button_text_font_size: number | null
+  /** The optional panel behind the intro. Null genuinely means "no panel". */
+  intro_text_background_color: string | null
+
+  /** Which optional blocks are switched off. */
+  hidden_blocks: BonusTemplateOptionalBlock[]
+}
+
+/**
+ * What the campaign would render if it overrode nothing — the branding site's
+ * values, resolved by the same service the mailer uses.
+ *
+ * Read-only: the editor shows these as placeholder text and as the colour
+ * pickers' starting values, and saves nothing from them unless the operator
+ * changes one. Recomputed per branding site, so switching Brand changes it.
+ */
+export interface BonusTemplateInherited {
+  postal_address: string
+  contact_email: string
+  copyright_text: string
+  disclaimer_text: string
+  unsubscribe_label: string
+  header_brand_text: string
+  /** Every key non-null here, unlike on the campaign itself. */
+  colors: Record<keyof BonusTemplateColors, string>
 }
 
 export interface BonusTemplate extends BonusTemplateMessage {
@@ -116,6 +264,9 @@ export interface BonusTemplate extends BonusTemplateMessage {
 
   from_name: string
   from_email: string
+
+  /** What an empty field falls back to. Absent when the brand is missing. */
+  inherited?: BonusTemplateInherited
 
   audience: BonusTemplateAudience
   recipient_scope: BonusTemplateScope
