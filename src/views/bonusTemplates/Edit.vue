@@ -138,7 +138,6 @@ const BONUS_PLACEHOLDERS = [
 const COLOR_FIELDS: { key: keyof BonusTemplateColors; label: string; hint: string }[] = [
   { key: 'background_color', label: 'Page background', hint: 'The canvas around the message card.' },
   { key: 'body_background_color', label: 'Card background', hint: 'Behind the copy, banner and ticket.' },
-  { key: 'header_color', label: 'Header band', hint: 'The coloured strip carrying the brand name.' },
   { key: 'heading_color', label: 'Heading', hint: 'The large title and the ticket values.' },
   { key: 'text_color', label: 'Body text', hint: 'The intro paragraph.' },
   { key: 'secondary_text_color', label: 'Closing text', hint: 'The paragraph under the offer.' },
@@ -180,7 +179,6 @@ const form = reactive<{
    */
   subject: string
   preheader: string
-  header_brand_text: string
   confirmation_text: string
   eyebrow_text: string
   heading: string
@@ -227,7 +225,6 @@ const form = reactive<{
   from_email: '',
   subject: '',
   preheader: '',
-  header_brand_text: '',
   confirmation_text: '',
   eyebrow_text: '',
   heading: '',
@@ -292,7 +289,6 @@ function messagePayload(): Partial<BonusTemplateMessage> {
       .filter((t) => t.label !== '' && t.value !== ''),
     secondary_text: orNull(form.secondary_text),
 
-    header_brand_text: orNull(form.header_brand_text),
     confirmation_text: orNull(form.confirmation_text),
     top_button_text: orNull(form.top_button_text),
     top_button_url: orNull(form.top_button_url),
@@ -587,7 +583,6 @@ async function load(id: number): Promise<void> {
     offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
     secondary_text: t.secondary_text ?? '',
 
-    header_brand_text: t.header_brand_text ?? '',
     confirmation_text: t.confirmation_text ?? '',
     top_button_text: t.top_button_text ?? '',
     top_button_url: t.top_button_url ?? '',
@@ -1275,23 +1270,9 @@ function err(field: string): string | undefined {
               <p class="mt-1 text-xs text-gray-400">Hidden snippet shown next to the subject in the inbox.</p>
               <p v-if="err('preheader')" class="mt-1 text-xs text-red-600">{{ err('preheader') }}</p>
             </div>
-            <div>
-              <OptionalBlockLabel
-                label="Header brand text"
-                block="header_brand_text"
-                v-model:hidden="form.hidden_blocks"
-              />
-              <InputText
-                v-model="form.header_brand_text"
-                fluid
-                :placeholder="inherited?.header_brand_text ?? 'The brand name'"
-              />
-              <p class="mt-1 text-xs text-gray-400">
-                Shown in the coloured header band and linked to the offer. Empty uses the brand's own
-                name.
-              </p>
-              <p v-if="err('header_brand_text')" class="mt-1 text-xs text-red-600">{{ err('header_brand_text') }}</p>
-            </div>
+            <!-- No "Header brand text" field, and no header band in the
+                 email: the after-verification promotion opens with a coloured
+                 brand strip and this template deliberately does not. -->
             <div>
               <OptionalBlockLabel
                 label="Confirmation strip"
@@ -1300,7 +1281,7 @@ function err(field: string): string | undefined {
               />
               <InputText v-model="form.confirmation_text" fluid placeholder="✓ Your exclusive offer is unlocked" />
               <p class="mt-1 text-xs text-gray-400">
-                One line directly under the band. Empty leaves the strip out.
+                One line at the top of the card. Empty leaves the strip out.
               </p>
               <p v-if="err('confirmation_text')" class="mt-1 text-xs text-red-600">{{ err('confirmation_text') }}</p>
             </div>

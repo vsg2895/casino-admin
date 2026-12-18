@@ -77,7 +77,6 @@ export interface BonusTemplateFooterLink {
  */
 export type BonusTemplateOptionalBlock =
   | 'preheader'
-  | 'header_brand_text'
   | 'confirmation_text'
   | 'eyebrow_text'
   | 'heading'
@@ -107,6 +106,9 @@ export type BonusTemplateOptionalBlock =
 /**
  * The palette, one entry per painted surface.
  *
+ * `header_color` is deliberately absent: this template has no header band, so
+ * a picker for it would paint nothing.
+ *
  * Deliberately the same keys the promotion templates use, which is what makes
  * inheritance a plain lookup. Every value is nullable HERE and never null in
  * `BonusTemplateInherited['colors']`: null on the campaign means "use the
@@ -115,7 +117,6 @@ export type BonusTemplateOptionalBlock =
 export interface BonusTemplateColors {
   background_color: string | null
   body_background_color: string | null
-  header_color: string | null
   heading_color: string | null
   text_color: string | null
   secondary_text_color: string | null
@@ -133,7 +134,7 @@ export interface BonusTemplateColors {
  *
  * ── NULL MEANS INHERIT, NOT EMPTY ──────────────────────────────────────────
  * For `postal_address`, `contact_email`, `copyright_text`, `disclaimer_text`,
- * `unsubscribe_label`, `header_brand_text` and every colour, an empty value
+ * `unsubscribe_label` and every colour, an empty value
  * falls back to the BRANDING site's Promotion Emails row and then to a design
  * default. That is what every campaign did before these fields existed, so an
  * untouched campaign renders exactly as it always has. `inherited` on the
@@ -151,9 +152,13 @@ export interface BonusTemplateMessage extends BonusTemplateColors {
   subject: string
   preheader: string | null
 
-  /** The coloured header band. Empty inherits the branding site's name. */
-  header_brand_text: string | null
-  /** One-line strip under the band — the fact, not more marketing. */
+  /**
+   * One-line strip at the top of the card — the fact, not more marketing.
+   *
+   * There is NO header band above it: the after-verification promotion opens
+   * with a coloured brand strip and this template deliberately does not
+   * (2026-12-18). The two are otherwise the same field for field.
+   */
   confirmation_text: string | null
 
   /** Small uppercase line above the heading. */
@@ -229,7 +234,6 @@ export interface BonusTemplateInherited {
   copyright_text: string
   disclaimer_text: string
   unsubscribe_label: string
-  header_brand_text: string
   /** Every key non-null here, unlike on the campaign itself. */
   colors: Record<keyof BonusTemplateColors, string>
 }
