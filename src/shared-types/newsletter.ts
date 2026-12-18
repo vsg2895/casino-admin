@@ -1,4 +1,5 @@
 import type { Site } from './site'
+import type { DeviceProfile } from './deviceProfile'
 import type { SignupIpSource } from './signupOrigin'
 
 // Fields match NewsletterResource.php — a newsletter subscriber for a site.
@@ -28,6 +29,22 @@ export interface Newsletter {
   country: string | null
   region: string | null
   city: string | null
+  /**
+   * WHAT they signed up from, beside where.
+   *
+   * Null on a row written before the column, and on any signup whose client
+   * sent nothing — JavaScript off, a cached page, a direct API call. Null is
+   * "nothing was recorded", which is not the same as an empty object.
+   */
+  device: DeviceProfile | null
+  /**
+   * The same profile as one line — "Mobile · iOS 17.4 · Safari 17".
+   *
+   * Built on the SERVER by the class that wrote the profile, so the list cell,
+   * a detail panel and the CSV export cannot word it three different ways.
+   * Empty string when there is nothing nameable; the screen renders a dash.
+   */
+  device_summary: string
   created_at: string
   deleted_at?: string | null
 }

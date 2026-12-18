@@ -16,6 +16,7 @@ import { useSitesStore } from '@/stores/sitesStore'
 import { exportNewsletters, importNewsletters, getImportStatus, countNewsletters } from '@/api/newsletter'
 import { pagerMeta } from '@/utils/pagination'
 import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+import DeviceCell from '@/components/DeviceCell.vue'
 import RecordCount from '@/components/RecordCount.vue'
 import type { Newsletter } from '@shared/types/newsletter'
 import type { NewsletterImportProgress } from '@shared/types/newsletterImport'
@@ -611,6 +612,16 @@ onMounted(async () => {
                 <span v-if="data.region" class="block text-xs text-gray-400">{{ data.region }}</span>
               </template>
               <span v-else class="text-gray-300">—</span>
+            </template>
+          </Column>
+
+          <!-- WHAT they signed up from, immediately beside WHERE.
+               The two belong together: a Polish flag on a headless browser in
+               a datacentre and a Polish flag on somebody's phone are the same
+               cell until this one is next to it. -->
+          <Column header="Device" :style="{ width: '210px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <DeviceCell :device="data.device" :summary="data.device_summary" />
             </template>
           </Column>
 

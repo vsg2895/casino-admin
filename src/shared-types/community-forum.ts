@@ -5,6 +5,7 @@
 // used to live at /forum and now lives at /reviews. Only the word is shared.
 
 import type { SignupIpSource } from './signupOrigin'
+import type { DeviceProfile } from './deviceProfile'
 
 export type ForumPostStatus = 'pending' | 'approved' | 'rejected' | 'spam'
 
@@ -344,5 +345,16 @@ export interface ForumMemberRow {
   registration_country: string | null
   registration_region: string | null
   registration_city: string | null
+  /**
+   * WHAT they registered from, beside where.
+   *
+   * Recorded ONCE, at registration, and never refreshed on a later sign-in —
+   * this answers "what did they register from", and overwriting it each login
+   * would answer a different question. Null on a row written before the column
+   * and on a client that sent nothing.
+   */
+  registration_device: DeviceProfile | null
+  /** The same profile as one line, built server-side. Empty when unnameable. */
+  registration_device_summary: string
   site: { id: number; name: string } | null
 }

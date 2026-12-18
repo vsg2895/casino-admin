@@ -30,6 +30,7 @@ import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
 import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+import DeviceCell from '@/components/DeviceCell.vue'
 import type {
   ForumMemberRole,
   ForumMemberRow,
@@ -423,6 +424,18 @@ onMounted(() => void load())
             </span>
           </template>
           <span v-else class="text-sm text-gray-400">unknown</span>
+        </template>
+      </Column>
+
+      <!-- WHAT they registered from, immediately beside WHERE. Recorded once,
+           at registration, and never refreshed on a later sign-in — the same
+           rule the country beside it follows. -->
+      <Column header="Device" style="width:13rem">
+        <template #body="{ data }: { data: ForumMemberRow }">
+          <DeviceCell
+            :device="data.registration_device"
+            :summary="data.registration_device_summary"
+          />
         </template>
       </Column>
 
