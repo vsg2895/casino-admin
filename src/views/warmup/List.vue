@@ -21,6 +21,7 @@ import { splitTagSelection, withUntaggedOption } from '@/utils/tagSelection'
 import type { ReceiverTag } from '@shared/types/receiverTag'
 import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
+import { browserTimezone } from '@/utils/dayFilters'
 import { useSitesStore } from '@/stores/sitesStore'
 import type {
   WarmupEmail,
@@ -79,6 +80,49 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 const tagFilterIds = ref<number[]>([])
 const tagFilterOptions = computed(() => withUntaggedOption(tagChoices.value))
 
+/**
+ * ── Last sent ───────────────────────────────────────────────────────────────
+ *
+ * Two filters, and they answer different questions.
+ *
+ * `sentState` is the one this screen was missing: after importing a few
+ * thousand addresses, "which of these has the rotation never reached?" cannot
+ * be answered by reading the Last sent column — it is unanswerable past the
+ * first page, and sorting by it puts the empty ones at whichever end MySQL
+ * feels like.
+ *
+ * `lastSentFrom` / `lastSentTo` are the window, as `YYYY-MM-DDTHH:mm` straight
+ * from the datetime inputs. Local wall-clock, sent AS TYPED and paired with
+ * `tz`: the server places the boundary in that zone (App\Support\DayWindow).
+ * Never converted here — that conversion in the browser is the bug
+ * utils/dayFilters warns about. The time half matters, because warmup runs
+ * several times a day and a whole-day window narrows almost nothing.
+ */
+const sentState = ref<'never' | 'sent' | null>(null)
+const lastSentFrom = ref('')
+const lastSentTo = ref('')
+
+const sentStateOptions: { label: string; value: 'never' | 'sent' | null }[] = [
+  { label: 'Sent or not', value: null },
+  { label: 'Never sent', value: 'never' },
+  { label: 'Sent at least once', value: 'sent' },
+]
+
+/**
+ * The window is meaningless for addresses that were never sent to — a NULL
+ * `last_sent_at` cannot satisfy a range, so asking for both would always return
+ * nothing. The server skips the window in that case; this is what SHOWS that,
+ * instead of leaving two live inputs that silently do nothing.
+ */
+const windowDisabled = computed(() => sentState.value === 'never')
+
+/**
+ * The zone the window is read in — the browser's, which is also the zone the
+ * table's Last sent column is rendered in. Shown on screen so the two are
+ * provably the same one.
+ */
+const filterZone = browserTimezone()
+
 function activeFilters(): Omit<api.WarmupFilters, 'page' | 'per_page'> {
   const filters: Omit<api.WarmupFilters, 'page' | 'per_page'> = {}
   const term = search.value.trim()
@@ -91,6 +135,24 @@ function activeFilters(): Omit<api.WarmupFilters, 'page' | 'per_page'> {
   const tags = splitTagSelection(tagFilterIds.value)
   if (tags.tagIds.length > 0) filters.tag_ids = tags.tagIds
   if (tags.untagged) filters.untagged = true
+
+  if (sentState.value !== null) filters.sent_state = sentState.value
+
+  // Not sent alongside "Never sent": the server ignores the window there, and
+  // leaving it in the query string would make a bookmarked URL look like it
+  // carries a filter that is not being applied.
+  if (!windowDisabled.value) {
+    if (lastSentFrom.value !== '') filters.last_sent_from = lastSentFrom.value
+    if (lastSentTo.value !== '') filters.last_sent_to = lastSentTo.value
+  }
+
+  /*
+   * Always sent, not only alongside a date.
+   *
+   * The listing, its COUNT and the export all share one builder, and a window
+   * that moved between them would make the badge disagree with the rows.
+   */
+  filters.tz = browserTimezone()
 
   return filters
 }
@@ -137,6 +199,24 @@ watch(search, () => {
 // No debounce: a tag is one click, not a word being typed, so waiting 400ms
 // would only make the screen feel slow.
 watch(tagFilterIds, () => void reloadFromFirstPage())
+
+// Same reasoning: one click.
+watch(sentState, () => void reloadFromFirstPage())
+
+/*
+ * The window IS debounced, and for the opposite reason to the tag picker.
+ *
+ * A datetime input fires on every component the operator touches — the year,
+ * then the month, then the day — so binding this straight to reload() would
+ * issue a query for 2026-01-01 on the way to 2026-12-18, each one scanning the
+ * list. 500ms is past the gap between two keystrokes in the same field and
+ * well under the pause before reading the result.
+ */
+let windowTimer: ReturnType<typeof setTimeout>
+watch([lastSentFrom, lastSentTo], () => {
+  clearTimeout(windowTimer)
+  windowTimer = setTimeout(reloadFromFirstPage, 500)
+})
 
 // ── Last run ─────────────────────────────────────────────────────────────────
 // "How many went out last time?" — the question on opening this screen the
@@ -879,6 +959,58 @@ onMounted(async () => {
           placeholder="Any tag"
           class="w-56"
         />
+        <!-- Never sent / sent at least once. The whole point of this screen
+             after a bulk import: which addresses has the rotation not reached
+             yet? Reading that off the Last sent column stops working past the
+             first page. -->
+        <Select
+          v-model="sentState"
+          :options="sentStateOptions"
+          option-label="label"
+          option-value="value"
+          class="w-48"
+          placeholder="Sent or not"
+        />
+        <!-- The `last_sent_at` window. Native datetime inputs rather than a
+             PrimeVue DatePicker: they emit exactly the `YYYY-MM-DDTHH:mm` the
+             API expects, with no parsing or locale round-trip in between. The
+             time half matters — warmup runs several times a day, so a whole
+             day narrows almost nothing. `max`/`min` cross-bind the two so the
+             range cannot be inverted into a query that can never match.
+
+             Disabled under "Never sent", because a NULL last_sent_at cannot
+             satisfy a range: the server skips the window there, and a live
+             input that silently does nothing is worse than a greyed one. -->
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-medium text-gray-500" for="last-sent-from">Last sent</label>
+          <input
+            id="last-sent-from"
+            v-model="lastSentFrom"
+            type="datetime-local"
+            :max="lastSentTo || undefined"
+            :disabled="windowDisabled"
+            class="h-10 rounded-md border border-gray-300 px-3 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+          />
+          <label class="text-xs font-medium text-gray-500" for="last-sent-to">to</label>
+          <input
+            id="last-sent-to"
+            v-model="lastSentTo"
+            type="datetime-local"
+            :min="lastSentFrom || undefined"
+            :disabled="windowDisabled"
+            class="h-10 rounded-md border border-gray-300 px-3 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+          />
+          <span class="text-[11px] text-gray-400">{{ filterZone }}</span>
+          <Button
+            v-if="lastSentFrom !== '' || lastSentTo !== ''"
+            icon="pi pi-times"
+            text
+            severity="secondary"
+            size="small"
+            aria-label="Clear the last sent window"
+            @click="lastSentFrom = ''; lastSentTo = ''"
+          />
+        </div>
       </div>
       <Button
         v-if="selectedIds.length > 0"

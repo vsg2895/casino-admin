@@ -33,6 +33,27 @@ export interface WarmupFilters {
    * shows only untagged addresses; beside `tag_ids` it is OR'd with them.
    */
   untagged?: boolean
+  /**
+   * Narrow by whether the address has ever been sent to.
+   *
+   * `never` is the one this screen exists for: a list is imported in bulk and
+   * the question that matters is which addresses the rotation has not reached
+   * yet. Omit for both.
+   */
+  sent_state?: 'never' | 'sent'
+  /**
+   * The `last_sent_at` window, as `YYYY-MM-DDTHH:mm` local wall-clock straight
+   * from the datetime inputs — never converted here, and always paired with
+   * `tz` so the server can place the boundary in the operator's own zone (see
+   * App\Support\DayWindow, and the warning in utils/dayFilters).
+   *
+   * Ignored by the server when `sent_state` is `never`: a NULL last_sent_at
+   * cannot satisfy a range, so applying both would always return nothing.
+   */
+  last_sent_from?: string
+  last_sent_to?: string
+  /** IANA zone the window above is read in. */
+  tz?: string
 }
 
 export interface WarmupHistoryFilters {
