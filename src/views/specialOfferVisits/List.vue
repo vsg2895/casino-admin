@@ -63,7 +63,29 @@ const applied = ref<SpecialOfferVisitFilters>({})
 const dateFrom = ref<Date | null>(null)
 const dateTo = ref<Date | null>(null)
 
-const isDirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(applied.value))
+/**
+ * The draft as it would actually be SENT — the filter inputs plus the two date
+ * pickers, which are their own refs because a DatePicker v-models a `Date` and
+ * the API takes a `YYYY-MM-DD` string.
+ *
+ * Everything that decides whether Apply is enabled, and everything Apply then
+ * sends, reads THIS. Folding the dates in only inside `applyFilters()` is what
+ * made a date-only filter unappliable: `isDirty` compared `draft` with
+ * `applied`, the dates were in neither, so picking From and To changed nothing
+ * it could see and the button stayed disabled for the one filter an operator
+ * reaches for first.
+ */
+const draftQuery = computed<SpecialOfferVisitFilters>(() => ({
+  ...draft.value,
+  date_from: isoDay(dateFrom.value),
+  date_to: isoDay(dateTo.value),
+}))
+
+/*
+ * `JSON.stringify` drops `undefined` values, so an untouched picker compares
+ * equal to an absent key rather than reading as a change.
+ */
+const isDirty = computed(() => JSON.stringify(draftQuery.value) !== JSON.stringify(applied.value))
 
 /*
  * The toggle IS `min_opens: 2`, so once a threshold is typed it can only
@@ -125,9 +147,8 @@ async function reload(): Promise<void> {
 }
 
 function applyFilters(): void {
-  draft.value.date_from = isoDay(dateFrom.value)
-  draft.value.date_to = isoDay(dateTo.value)
-  applied.value = { ...draft.value }
+  // One source for "what the filters currently say" — see draftQuery.
+  applied.value = { ...draftQuery.value }
   first.value = 0
   void reload()
 }
