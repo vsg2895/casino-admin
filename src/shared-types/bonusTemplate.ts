@@ -23,6 +23,69 @@ export type BonusTemplateAudience = 'newsletter' | 'users' | 'both'
 export type BonusTemplateScope = 'all_sites' | 'selected_sites'
 
 /**
+ * Which SHAPE the message is — the one thing the two kinds of campaign do not
+ * share.
+ *
+ *   single  ONE casino, advertised through the `{{bonus_*}}` placeholders: a
+ *           heading, a banner, an offer ticket, one button. The original, and
+ *           what every campaign written before this existed still is.
+ *   multi   SEVERAL casinos, as a list of rows under the copy — a logo, the
+ *           lines of terms an editor wrote, and that casino's own button.
+ *
+ * Everything AROUND the message is identical: the brand, the sender, the
+ * audience, the recipient scope, the delay after verification, the once-ever
+ * claim, the send history, activation and pausing. That is why this is a field
+ * and not a second feature.
+ */
+export type BonusTemplateLayout = 'single' | 'multi'
+
+/**
+ * One line of terms inside an offer row — "🎁 19% Cashback".
+ *
+ * The icon is an emoji the operator picks and is optional; the text is the
+ * line. They are two fields rather than one string so the renderer can space
+ * them apart, and so clearing the icon does not eat the first word.
+ *
+ * These lines are COPY. `casinos` carries one `bonuses` string and none of the
+ * per-campaign terms a newsletter row states, so they cannot be derived —
+ * which is also why a row with no lines falls back to the casino's own bonus
+ * line rather than to nothing.
+ */
+export interface BonusTemplateRowLine {
+  icon: string
+  text: string
+}
+
+/**
+ * One offer in a `multi` campaign.
+ *
+ * ── Three of these fields are FROZEN, like the single layout's snapshot ─────
+ * `casino_name`, `logo_url` and `url` are resolved from the casino on save and
+ * stored here, so a casino renamed or deleted a month later cannot change a
+ * message that is halfway through a list. The difference from `bonus_snapshot`
+ * is that they are re-resolved on EVERY save: a stale affiliate link is a lost
+ * commission and a stale logo is a broken image, and neither is copy.
+ *
+ * `button_url` is the operator's own override and is kept apart from `url` for
+ * exactly that reason — clearing it returns the row to the casino's link.
+ */
+export interface BonusTemplateRow {
+  /** Null for a row written by hand, for a brand this network does not carry. */
+  casino_id: number | null
+  casino_name: string
+  logo_url: string
+  /** The casino's headline bonus, frozen as the fallback line. Read-only. */
+  bonus?: string
+  lines: BonusTemplateRowLine[]
+  /** Empty uses the campaign's own row label, then "Play here". */
+  button_text: string
+  /** Empty uses `url` — this brand's affiliate link for that casino. */
+  button_url: string
+  /** Resolved on save; what the button points at when `button_url` is empty. */
+  url?: string
+}
+
+/**
  * The bonus's fields as they were when the campaign was built or last
  * refreshed — never re-read from the offer on its own.
  *
@@ -216,6 +279,21 @@ export interface BonusTemplateMessage extends BonusTemplateColors {
   /** The optional panel behind the intro. Null genuinely means "no panel". */
   intro_text_background_color: string | null
 
+  // ── The multi-casino layout ───────────────────────────────────────────────
+  /**
+   * One label for every offer row's button, because in this design they all
+   * say the same thing. A row may still override it. Empty renders "Play here"
+   * — the one invented default in the feature, because a button with no words
+   * is a dead control.
+   */
+  row_button_text: string | null
+  /**
+   * The tile behind each logo. Null genuinely means NO tile: most casino marks
+   * here are light on black and want one, but a dark square behind a logo that
+   * already has a white background is worse than none.
+   */
+  row_tile_color: string | null
+
   /** Which optional blocks are switched off. */
   hidden_blocks: BonusTemplateOptionalBlock[]
 }
@@ -242,6 +320,9 @@ export interface BonusTemplate extends BonusTemplateMessage {
   id: number
   name: string
 
+  /** Which shape the message is. Chosen once, when the campaign is created. */
+  layout: BonusTemplateLayout
+
   /** The BRANDING site — not the recipients. See the note at the top. */
   site_id: number
   site?: { id: number; name: string; slug: string; domain: string } | null
@@ -259,6 +340,11 @@ export interface BonusTemplate extends BonusTemplateMessage {
 
   /** The frozen offer, as the `{{bonus_*}}` placeholders will resolve. */
   bonus_snapshot: Partial<BonusSnapshot>
+  /**
+   * The offer list of a `multi` campaign, as stored. Always an array, never
+   * null — the editor iterates it. Empty under the single layout.
+   */
+  bonus_rows: BonusTemplateRow[]
   /**
    * Whether the live offer has moved on since the snapshot was taken — what
    * "Refresh from bonus" is for. Absent means the server was not asked, which
@@ -312,8 +398,14 @@ export interface BonusTemplate extends BonusTemplateMessage {
  */
 export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   name?: string
+  layout?: BonusTemplateLayout
   site_id?: number
   casino_id?: number | null
+  /**
+   * Sent whole on every save of a multi campaign: the rows ARE the form, so a
+   * save means "these ones". Omitted leaves the stored list alone.
+   */
+  bonus_rows?: BonusTemplateRow[]
   from_name?: string
   from_email?: string
   audience?: BonusTemplateAudience
@@ -327,7 +419,9 @@ export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage
 /** What the live-preview pane posts — every copy field optional. */
 export interface PreviewBonusTemplatePayload extends Partial<BonusTemplateMessage> {
   site_id: number
+  layout?: BonusTemplateLayout
   casino_id?: number | null
+  bonus_rows?: BonusTemplateRow[]
   from_name?: string | null
   from_email?: string | null
 }
@@ -365,6 +459,12 @@ export interface BonusTemplateCasinoOption {
    * moment this casino is picked.
    */
   banner_image_url: string
+  /**
+   * The SQUARE mark, absolute, for a multi-bonus row's logo tile (the square
+   * image, then the banner, then empty). The opposite preference to
+   * `banner_image_url`, because a 600-wide banner in a 72px tile is a sliver.
+   */
+  logo_image_url: string
   active: boolean
 }
 

@@ -21,6 +21,7 @@ import Column from 'primevue/column'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Button from 'primevue/button'
+import SplitButton from 'primevue/splitbutton'
 import Dialog from 'primevue/dialog'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
@@ -235,6 +236,44 @@ function reachLabel(row: BonusTemplate): string {
 function formatDate(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
+
+/**
+ * ── The two shapes of campaign ──────────────────────────────────────────────
+ *
+ * They differ in the MIDDLE OF THE MESSAGE and nowhere else: one casino told
+ * through the `{{bonus_*}}` placeholders, or a list of casinos each with its
+ * own logo, terms and button. Brand, audience, delay, once-ever delivery and
+ * the send history are the same campaign either way.
+ *
+ * The shape is chosen HERE rather than inside the editor because it decides
+ * which sections that screen shows — asking for it on the way in is one
+ * decision, and asking for it halfway through writing the copy is a redesign.
+ */
+function createSingle(): void {
+  void router.push({ name: 'bonus-template-create' })
+}
+
+function createMulti(): void {
+  void router.push({ name: 'bonus-template-create', query: { layout: 'multi' } })
+}
+
+const createOptions = [
+  {
+    label: 'One casino',
+    icon: 'pi pi-ticket',
+    command: createSingle,
+  },
+  {
+    label: 'Several casinos',
+    icon: 'pi pi-list',
+    command: createMulti,
+  },
+]
+
+/** How many offers a multi campaign carries — what its Casino cell says. */
+function offerCount(row: BonusTemplate): number {
+  return row.bonus_rows?.length ?? 0
+}
 </script>
 
 <template>
@@ -258,7 +297,15 @@ function formatDate(iso: string | null | undefined): string {
           outlined
           @click="router.push({ name: 'bonus-template-history' })"
         />
-        <Button label="New campaign" icon="pi pi-plus" @click="router.push({ name: 'bonus-template-create' })" />
+        <!-- Pressing the button itself starts the original, one-casino
+             campaign; the arrow offers the list layout. The common case stays
+             one click, and the second shape is never hidden. -->
+        <SplitButton
+          label="New campaign"
+          icon="pi pi-plus"
+          :model="createOptions"
+          @click="createSingle"
+        />
       </div>
     </div>
 
@@ -331,7 +378,15 @@ function formatDate(iso: string | null | undefined): string {
 
         <Column header="Casino" :style="{ width: '200px' }">
           <template #body="{ data }: { data: BonusTemplate }">
-            <template v-if="data.casino">
+            <!-- A multi campaign has no single casino: it carries a list, and
+                 how long that list is is the useful thing to show. -->
+            <template v-if="data.layout === 'multi'">
+              <span class="text-gray-700">
+                {{ offerCount(data) }} offer{{ offerCount(data) === 1 ? '' : 's' }}
+              </span>
+              <p class="text-xs text-indigo-600">Multi-bonus list</p>
+            </template>
+            <template v-else-if="data.casino">
               <span class="text-gray-700">{{ data.casino.name }}</span>
               <!-- The bonus line itself: it is what the campaign advertises,
                    and two campaigns on one brand are told apart by it. -->

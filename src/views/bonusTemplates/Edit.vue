@@ -50,9 +50,11 @@ import type {
   BonusTemplateCasinoOption,
   BonusTemplateColors,
   BonusTemplateFooterLink,
+  BonusTemplateLayout,
   BonusTemplateMessage,
   BonusTemplateOfferTerm,
   BonusTemplateOptionalBlock,
+  BonusTemplateRow,
   BonusTemplateScope,
   UpsertBonusTemplatePayload,
 } from '@shared/types/bonusTemplate'
@@ -168,6 +170,8 @@ const MAX_FOOTER_LINKS = 6
 
 const form = reactive<{
   name: string
+  /** Which middle the email draws. Chosen on the way in, never mid-edit. */
+  layout: BonusTemplateLayout
   site_id: number | null
   casino_id: number | null
   from_name: string
@@ -191,6 +195,10 @@ const form = reactive<{
   cta_button_url: string
   highlight_text: string
   offer_terms: BonusTemplateOfferTerm[]
+  /** The offer list — only read and only shown under the multi layout. */
+  bonus_rows: BonusTemplateRow[]
+  row_button_text: string
+  row_tile_color: string
   secondary_text: string
   disclaimer_text: string
   responsible_notice_text: string
@@ -219,6 +227,7 @@ const form = reactive<{
   include_existing: boolean
 }>({
   name: '',
+  layout: 'single',
   site_id: null,
   casino_id: null,
   from_name: '',
@@ -237,6 +246,9 @@ const form = reactive<{
   cta_button_url: '',
   highlight_text: '',
   offer_terms: [],
+  bonus_rows: [],
+  row_button_text: '',
+  row_tile_color: '',
   secondary_text: '',
   disclaimer_text: '',
   responsible_notice_text: '',
@@ -268,8 +280,15 @@ function orNull(value: string): string | null {
   return value.trim() === '' ? null : value.trim()
 }
 
-/** The message blocks, as the save and the preview both post them. */
-function messagePayload(): Partial<BonusTemplateMessage> {
+/**
+ * The message blocks, as the save and the preview both post them.
+ *
+ * `bonus_rows` rides along although it is not a message BLOCK: both payload
+ * types carry it, and splitting it out would mean every caller of this
+ * function remembering to add it — which is exactly how the preview and the
+ * save come to show two different emails.
+ */
+function messagePayload(): Partial<BonusTemplateMessage> & { bonus_rows?: BonusTemplateRow[] } {
   return {
     subject: form.subject.trim(),
     preheader: orNull(form.preheader),
@@ -288,6 +307,16 @@ function messagePayload(): Partial<BonusTemplateMessage> {
       .map((t) => ({ label: t.label.trim(), value: t.value.trim() }))
       .filter((t) => t.label !== '' && t.value !== ''),
     secondary_text: orNull(form.secondary_text),
+
+    /*
+     * The offer list, sent WHOLE on every save — the rows are the form, so a
+     * save means "these ones". Rows with nothing in them are dropped here
+     * rather than posted: the server drops them too, and sending a row the
+     * operator left blank would make the saved list differ from the screen.
+     */
+    bonus_rows: isMulti.value ? cleanRows() : undefined,
+    row_button_text: orNull(form.row_button_text),
+    row_tile_color: orNull(form.row_tile_color),
 
     confirmation_text: orNull(form.confirmation_text),
     top_button_text: orNull(form.top_button_text),
@@ -389,6 +418,152 @@ function removeOfferTerm(index: number): void {
 
 /** The ticket is a row of columns in a 600px email, not a table. */
 const MAX_OFFER_TERMS = 6
+
+/*
+ * ── The multi-casino layout ─────────────────────────────────────────────────
+ *
+ * One message, several offers: a logo, the lines of terms an editor wrote, and
+ * that casino's own button, repeated down the email. The shape is chosen on the
+ * list screen ("New campaign" → Several casinos) and arrives here as
+ * `?layout=multi`, because it decides which sections this screen shows — asking
+ * on the way in is one decision; asking halfway through the copy is a redesign.
+ *
+ * What it does NOT change: the brand, the sender, the audience, the delay after
+ * verification, the once-ever claim and the send history. Those panels are the
+ * same panels.
+ */
+const isMulti = computed(() => form.layout === 'multi')
+
+/** A 600px email, not a page. See BonusTemplate::MAX_BONUS_ROWS. */
+const MAX_BONUS_ROWS = 12
+
+const MAX_ROW_LINES = 5
+
+/**
+ * The icons the design uses, offered as a palette.
+ *
+ * Suggestions, never a closed list: the field takes any emoji, and a campaign
+ * is free to use none at all.
+ */
+const ROW_ICONS = ['🎁', '💵', '🖊', '🔄', '🆓', '📝', '⏰', '✅', '🎰', '💎'] as const
+
+function blankRow(): BonusTemplateRow {
+  return {
+    casino_id: null,
+    casino_name: '',
+    logo_url: '',
+    lines: [],
+    button_text: '',
+    button_url: '',
+  }
+}
+
+function addRow(): void {
+  if (form.bonus_rows.length < MAX_BONUS_ROWS) form.bonus_rows.push(blankRow())
+}
+
+function removeRow(index: number): void {
+  form.bonus_rows.splice(index, 1)
+}
+
+/** Reordering matters: the list renders top to bottom, in this order. */
+function moveRow(index: number, delta: number): void {
+  const target = index + delta
+  if (target < 0 || target >= form.bonus_rows.length) return
+  const [row] = form.bonus_rows.splice(index, 1)
+  if (row !== undefined) form.bonus_rows.splice(target, 0, row)
+}
+
+function addLine(row: BonusTemplateRow): void {
+  if (row.lines.length < MAX_ROW_LINES) row.lines.push({ icon: '', text: '' })
+}
+
+function removeLine(row: BonusTemplateRow, index: number): void {
+  row.lines.splice(index, 1)
+}
+
+/**
+ * Picking a casino fills in the three things nobody should paste by hand.
+ *
+ * The name, the square logo and a first line taken from that casino's own
+ * bonus — and only where the operator has not typed their own: a field they
+ * changed, or a line they wrote, is never overwritten. The previously chosen
+ * casino's values count as "not typed", so switching the casino on a row moves
+ * the logo with it instead of stranding the old brand's mark.
+ *
+ * Not a watcher, because a watcher sees only the new value and this needs both.
+ */
+function pickRowCasino(row: BonusTemplateRow, id: number | null): void {
+  const previous = casinos.value.find((c) => c.id === row.casino_id) ?? null
+  const next = id === null ? null : (casinos.value.find((c) => c.id === id) ?? null)
+
+  row.casino_id = id
+
+  if (next === null) return
+
+  if (row.casino_name.trim() === '' || row.casino_name === previous?.name) {
+    row.casino_name = next.name
+  }
+
+  if (row.logo_url.trim() === '' || row.logo_url === previous?.logo_image_url) {
+    row.logo_url = next.logo_image_url
+  }
+
+  // A starting line, so a new row is never an empty box: the casino's own
+  // headline bonus, which is the one fact the row carries for free.
+  if (row.lines.length === 0 && (next.bonuses ?? '').trim() !== '') {
+    row.lines.push({ icon: '🎁', text: (next.bonuses ?? '').trim() })
+  }
+}
+
+/**
+ * The rows as they are posted: trimmed, empty lines dropped, and empty rows
+ * dropped with them.
+ *
+ * The server applies the same rule, so sending a row the operator left blank
+ * would make the saved list differ from the one on screen — which reads as the
+ * editor losing work.
+ */
+function cleanRows(): BonusTemplateRow[] {
+  return form.bonus_rows
+    .map((row) => ({
+      casino_id: row.casino_id,
+      casino_name: row.casino_name.trim(),
+      logo_url: row.logo_url.trim(),
+      lines: row.lines
+        .map((line) => ({ icon: line.icon.trim(), text: line.text.trim() }))
+        .filter((line) => line.text !== ''),
+      button_text: row.button_text.trim(),
+      button_url: row.button_url.trim(),
+    }))
+    .filter(
+      (row) => row.casino_id !== null || row.casino_name !== '' || row.lines.length > 0,
+    )
+}
+
+/** What a row's button will say, for the placeholder under the field. */
+const rowButtonFallback = computed(() =>
+  form.row_button_text.trim() !== '' ? form.row_button_text.trim() : 'Play here',
+)
+
+/**
+ * A row whose casino is no longer in the picker.
+ *
+ * Casinos are listed only while ACTIVE, so switching one off after a campaign
+ * was written leaves the row pointing at an id the dropdown cannot show — and
+ * an empty picker over a row that still renders its frozen name and logo reads
+ * as the editor having lost the selection. It has not: the email is unaffected.
+ */
+function rowCasinoMissing(row: BonusTemplateRow): boolean {
+  return row.casino_id !== null && !casinos.value.some((c) => c.id === row.casino_id)
+}
+
+/** This brand's link for a row's casino — what an empty row URL resolves to. */
+function rowCasinoLink(row: BonusTemplateRow): string {
+  if (row.casino_id === null) return ''
+
+  return casinos.value.find((c) => c.id === row.casino_id)?.affiliate_url ?? ''
+}
 
 const audienceOptions: { label: string; value: BonusTemplateAudience; hint: string }[] = [
   { label: 'Newsletter subscribers', value: 'newsletter', hint: 'People who confirmed a newsletter signup.' },
@@ -546,6 +721,20 @@ onMounted(async () => {
     if (templateId.value !== null) {
       await load(templateId.value)
     } else {
+      /*
+       * The shape, from the list screen's button. Anything that is not an
+       * explicit `multi` is the original single-casino campaign, so a hand-typed
+       * or stale URL can only ever land on the safe one.
+       */
+      form.layout = route.query.layout === 'multi' ? 'multi' : 'single'
+
+      if (form.layout === 'multi') {
+        // One empty offer to type into, and the tile the design uses behind a
+        // logo. Both are starting points the operator can change or clear.
+        form.bonus_rows = [blankRow()]
+        form.row_tile_color = '#000000'
+      }
+
       // A sensible default brand so the preview has something to render.
       form.site_id = sitesStore.sites[0]?.id ?? null
       await prefillSender()
@@ -565,6 +754,7 @@ async function load(id: number): Promise<void> {
   stored.value = t
   Object.assign(form, {
     name: t.name,
+    layout: t.layout ?? 'single',
     site_id: t.site_id,
     casino_id: t.casino_id,
     from_name: t.from_name,
@@ -581,6 +771,14 @@ async function load(id: number): Promise<void> {
     highlight_text: t.highlight_text ?? '',
     // Fresh objects, for the same reason recipient_site_ids is copied below.
     offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
+    // Deep copies, down to the lines: a row shared by reference with the
+    // loaded resource would not trip the preview watcher when edited.
+    bonus_rows: (t.bonus_rows ?? []).map((row) => ({
+      ...row,
+      lines: (row.lines ?? []).map((line) => ({ ...line })),
+    })),
+    row_button_text: t.row_button_text ?? '',
+    row_tile_color: t.row_tile_color ?? '',
     secondary_text: t.secondary_text ?? '',
 
     confirmation_text: t.confirmation_text ?? '',
@@ -698,6 +896,7 @@ watch(
 function toPayload(): UpsertBonusTemplatePayload {
   const payload: UpsertBonusTemplatePayload = {
     name: form.name.trim(),
+    layout: form.layout,
     site_id: form.site_id ?? undefined,
     casino_id: form.casino_id,
     from_name: form.from_name.trim(),
@@ -734,6 +933,7 @@ async function refreshPreview(): Promise<void> {
     const res = await api.previewBonusTemplate(
       {
         site_id: form.site_id,
+        layout: form.layout,
         casino_id: form.casino_id,
         from_name: form.from_name,
         from_email: form.from_email,
@@ -900,6 +1100,7 @@ async function sendTest(): Promise<void> {
             to: testEmail.value.trim(),
             name: testName.value.trim() || undefined,
             site_id: form.site_id,
+            layout: form.layout,
             casino_id: form.casino_id,
             from_name: form.from_name,
             from_email: form.from_email.trim(),
@@ -937,7 +1138,7 @@ function err(field: string): string | undefined {
         <Button icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'bonus-templates' })" />
         <div>
           <h2 class="text-lg font-semibold text-gray-900">
-            {{ isNew ? 'New bonus campaign' : form.name || 'Bonus campaign' }}
+            {{ isNew ? (isMulti ? 'New multi-bonus campaign' : 'New bonus campaign') : form.name || 'Bonus campaign' }}
           </h2>
           <p class="text-sm text-gray-500">
             <span v-if="isNew">Saved paused — nothing is sent until you activate it.</span>
@@ -999,7 +1200,16 @@ function err(field: string): string | undefined {
       <div class="space-y-5">
         <!-- Basics -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h3 class="mb-3 text-sm font-semibold text-gray-800">Campaign</h3>
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold text-gray-800">Campaign</h3>
+            <!-- The shape, stated and not editable here: it decides which
+                 sections this screen shows, so it is chosen on the way in.
+                 Duplicating a campaign keeps it. -->
+            <Tag
+              :value="isMulti ? 'Several casinos' : 'One casino'"
+              :severity="isMulti ? 'info' : 'secondary'"
+            />
+          </div>
           <div class="space-y-3">
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-600">Name</label>
@@ -1149,8 +1359,10 @@ function err(field: string): string | undefined {
           </div>
         </section>
 
-        <!-- Casino -->
-        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <!-- Casino. The SINGLE layout's offer: one brand, told through the
+             {{bonus_*}} placeholders. The multi layout replaces this whole
+             section with its list, below. -->
+        <section v-if="!isMulti" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <div class="mb-1 flex items-center justify-between gap-3">
             <h3 class="text-sm font-semibold text-gray-800">Casino</h3>
             <Button
@@ -1243,6 +1455,204 @@ function err(field: string): string | undefined {
           </div>
         </section>
 
+        <!-- ── Offers (the multi-casino layout) ──
+             The middle of the message: one row per casino, each a logo, the
+             lines of terms you write and its own button. The rows render in
+             this order, separated by a rule, exactly as they read here. -->
+        <section v-if="isMulti" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div class="mb-1 flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold text-gray-800">Offers</h3>
+            <Button
+              label="Add offer"
+              icon="pi pi-plus"
+              size="small"
+              text
+              :disabled="form.bonus_rows.length >= MAX_BONUS_ROWS"
+              @click="addRow"
+            />
+          </div>
+          <p class="mb-3 text-xs text-gray-500">
+            Up to {{ MAX_BONUS_ROWS }} casinos in one email. Picking a casino fills in its name,
+            its logo and a first line from its bonus — the rest of the lines are yours to write,
+            because the terms of a campaign are not on the casino record.
+          </p>
+
+          <div class="space-y-3">
+            <p v-if="form.bonus_rows.length === 0" class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              No offers yet. A multi-bonus campaign cannot be activated while this list is empty.
+            </p>
+
+            <div
+              v-for="(row, i) in form.bonus_rows"
+              :key="i"
+              class="rounded-lg border border-gray-200 bg-gray-50/60 p-3"
+            >
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-gray-700">Offer {{ i + 1 }}</span>
+                <div class="flex items-center gap-1">
+                  <Button
+                    v-tooltip.top="'Move up'"
+                    icon="pi pi-arrow-up"
+                    size="small"
+                    text
+                    severity="secondary"
+                    :disabled="i === 0"
+                    @click="moveRow(i, -1)"
+                  />
+                  <Button
+                    v-tooltip.top="'Move down'"
+                    icon="pi pi-arrow-down"
+                    size="small"
+                    text
+                    severity="secondary"
+                    :disabled="i === form.bonus_rows.length - 1"
+                    @click="moveRow(i, 1)"
+                  />
+                  <Button
+                    v-tooltip.top="'Remove this offer'"
+                    icon="pi pi-trash"
+                    size="small"
+                    text
+                    severity="danger"
+                    @click="removeRow(i)"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div>
+                  <label class="mb-1 block text-xs font-medium text-gray-600">Casino</label>
+                  <!-- Not v-model: filling the name and logo needs the casino
+                       that WAS chosen as well as the one now picked. -->
+                  <Select
+                    :model-value="row.casino_id"
+                    :options="casinoOptions"
+                    option-label="label"
+                    option-value="value"
+                    fluid
+                    filter
+                    filter-placeholder="Search by casino or bonus"
+                    placeholder="Choose a casino"
+                    @update:model-value="(id: number | null) => pickRowCasino(row, id)"
+                  />
+                  <p v-if="rowCasinoMissing(row)" class="mt-1 text-xs text-amber-700">
+                    This row's casino is switched off, so it is not in the list any more. The row
+                    still sends its saved name, logo and link — picking another casino replaces
+                    them.
+                  </p>
+                  <p v-else class="mt-1 text-xs text-gray-400">
+                    The button goes to this brand's affiliate link unless you give the row its own.
+                  </p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Name</label>
+                    <InputText v-model="row.casino_name" fluid placeholder="Shown when there is no logo" />
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Logo</label>
+                    <ImageUrlField
+                      v-model="row.logo_url"
+                      :site-url="brandSiteUrl"
+                      placeholder="https://… (or upload)"
+                    />
+                    <p class="mt-1 text-xs text-gray-400">Square mark, around 150×150.</p>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="mb-1 flex items-center justify-between">
+                    <label class="block text-xs font-medium text-gray-600">Lines</label>
+                    <Button
+                      label="Add line"
+                      icon="pi pi-plus"
+                      size="small"
+                      text
+                      :disabled="row.lines.length >= MAX_ROW_LINES"
+                      @click="addLine(row)"
+                    />
+                  </div>
+                  <p v-if="row.lines.length === 0" class="text-xs text-gray-400">
+                    No lines — the row will show this casino's own bonus line instead. Add up to
+                    {{ MAX_ROW_LINES }}, e.g. 19% Cashback · Valid for up to €10.000 · Code:
+                    AGBLAZE19.
+                  </p>
+                  <div v-for="(line, j) in row.lines" :key="j" class="mb-1.5 flex items-center gap-2">
+                    <InputText
+                      v-model="line.icon"
+                      class="w-16 text-center"
+                      maxlength="4"
+                      placeholder="🎁"
+                    />
+                    <InputText v-model="line.text" class="flex-1" placeholder="19% Cashback" />
+                    <Button icon="pi pi-trash" size="small" text severity="danger" @click="removeLine(row, j)" />
+                  </div>
+                  <!-- Suggestions, not a closed list: the field takes any
+                       emoji, and a row is free to use none. -->
+                  <div v-if="row.lines.length > 0" class="mt-1 flex flex-wrap items-center gap-1">
+                    <span class="text-xs text-gray-400">Icons:</span>
+                    <span v-for="icon in ROW_ICONS" :key="icon" class="text-sm">{{ icon }}</span>
+                    <span class="text-xs text-gray-400">— copy one into the small field.</span>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Button text</label>
+                    <InputText v-model="row.button_text" fluid :placeholder="rowButtonFallback" />
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Button link</label>
+                    <InputText
+                      v-model="row.button_url"
+                      fluid
+                      :placeholder="rowCasinoLink(row) || 'https://example.com/offer'"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p v-if="err('bonus_rows')" class="mt-2 text-xs text-red-600">{{ err('bonus_rows') }}</p>
+
+          <!-- Applies to every row, because in this design they all look the
+               same. A row may still say something else. -->
+          <div class="mt-4 grid grid-cols-1 gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Button label (all rows)</label>
+              <InputText v-model="form.row_button_text" fluid placeholder="Play here" />
+              <p class="mt-1 text-xs text-gray-400">Empty says “Play here”.</p>
+              <p v-if="err('row_button_text')" class="mt-1 text-xs text-red-600">{{ err('row_button_text') }}</p>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600">Logo tile</label>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  class="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300"
+                  :value="form.row_tile_color === '' ? '#000000' : form.row_tile_color"
+                  @input="form.row_tile_color = ($event.target as HTMLInputElement).value"
+                />
+                <Button
+                  v-if="form.row_tile_color !== ''"
+                  label="None"
+                  size="small"
+                  text
+                  severity="secondary"
+                  @click="form.row_tile_color = ''"
+                />
+              </div>
+              <p class="mt-1 text-xs text-gray-400">
+                The square behind each logo. Most casino marks are light on black — set it to None
+                for logos that already have a background.
+              </p>
+              <p v-if="err('row_tile_color')" class="mt-1 text-xs text-red-600">{{ err('row_tile_color') }}</p>
+            </div>
+          </div>
+        </section>
+
         <!-- ── Subject & preview ── -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <h3 class="mb-1 text-sm font-semibold text-gray-800">Subject &amp; preview</h3>
@@ -1291,7 +1701,11 @@ function err(field: string): string | undefined {
         <!-- ── Body ── -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <h3 class="mb-1 text-sm font-semibold text-gray-800">Body</h3>
-          <p class="mb-3 text-xs text-gray-400">
+          <p v-if="isMulti" class="mb-3 text-xs text-gray-400">
+            The heading is centred <strong>under</strong> the banner, like a newsletter masthead,
+            and the intro introduces the list. The closing text sits below the last offer.
+          </p>
+          <p v-else class="mb-3 text-xs text-gray-400">
             Heading and intro are rendered <strong>above</strong> the banner, so the message still
             reads when a mail client blocks images. The closing text sits under the offer.
           </p>
@@ -1413,8 +1827,14 @@ function err(field: string): string | undefined {
 
         <!-- ── Banner & buttons ── -->
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h3 class="mb-1 text-sm font-semibold text-gray-800">Banner &amp; button</h3>
-          <p class="mb-3 text-xs text-gray-400">
+          <h3 class="mb-1 text-sm font-semibold text-gray-800">
+            {{ isMulti ? 'Banner' : 'Banner &amp; button' }}
+          </h3>
+          <p v-if="isMulti" class="mb-3 text-xs text-gray-400">
+            The masthead at the very top of the email, above the headline. Each offer below
+            carries its own button, so there is no global one here.
+          </p>
+          <p v-else class="mb-3 text-xs text-gray-400">
             Choosing a bonus fills the banner with that bonus's own image. Type over it for a
             different one.
           </p>
@@ -1462,7 +1882,9 @@ function err(field: string): string | undefined {
               </p>
               <p v-if="err('hero_url')" class="mt-1 text-xs text-red-600">{{ err('hero_url') }}</p>
             </div>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <!-- Single layout only: the multi layout draws no global
+                 buttons, because every offer row carries its own. -->
+            <div v-if="!isMulti" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <OptionalBlockLabel
                   label="Top button text"
@@ -1485,7 +1907,7 @@ function err(field: string): string | undefined {
                 <p v-if="err('top_button_url')" class="mt-1 text-xs text-red-600">{{ err('top_button_url') }}</p>
               </div>
             </div>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div v-if="!isMulti" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Button text</label>
                 <InputText v-model="form.cta_button_text" fluid placeholder="Claim {{bonus_amount}}" />
@@ -1502,8 +1924,11 @@ function err(field: string): string | undefined {
           </div>
         </section>
 
-        <!-- ── Offer ticket ── -->
-        <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <!-- ── Offer ticket ──
+             Single layout only: in the multi layout every row carries its own
+             boxed terms, and a ticket above them would be a seventh offer in a
+             message about six. -->
+        <section v-if="!isMulti" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <h3 class="mb-1 text-sm font-semibold text-gray-800">Offer ticket</h3>
           <p class="mb-3 text-xs text-gray-400">
             The boxed callout under the banner: the bonus amount over the terms somebody checks
