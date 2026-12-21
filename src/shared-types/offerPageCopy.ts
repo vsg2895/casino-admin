@@ -1,5 +1,6 @@
 /**
- * The admin's editor for a site's special-offer page copy.
+ * The admin's editor for a site's editable copy — the offer pages, the offers
+ * listing, and the header, newsletter bar and footer around every page.
  *
  * Mirrors `GET|PUT|DELETE /admin/sites/{site}/offer-page-copy[?casino=<id>]`.
  * The public, resolved shape a storefront renders is `SpecialOfferPageCopy` in
@@ -57,11 +58,17 @@ export interface OfferPageCopy {
   inherited: Record<string, string>
   catalogue: Record<string, OfferCopyFieldSpec>
   /**
-   * Keys that exist at site scope only — the listing page's. The screen hides
-   * them when a casino is picked, rather than offering fields the API would
-   * refuse on save.
+   * Keys that exist at site scope only — the listing page's. Kept beside
+   * `site_only_keys` because an admin build made before the chrome keys
+   * existed still reads it.
    */
   listing_keys: string[]
+  /**
+   * EVERY key that exists at site scope only: the listing page's and the
+   * chrome's. The screen hides them when a casino is picked, rather than
+   * offering fields the API would refuse on save.
+   */
+  site_only_keys: string[]
   /** This site's attached casinos, for the scope picker. */
   casinos: OfferCopyCasinoOption[]
 }

@@ -130,6 +130,32 @@ export type OfferCopyKey =
   | 'listing_title'
   | 'listing_intro'
   | 'listing_empty'
+  // ── The site chrome, on every page ───────────────────────────────────────
+  | 'logo_tagline'
+  | 'nav_casinos'
+  | 'nav_offers'
+  | 'nav_categories'
+  | 'nav_all_casinos'
+  | 'nav_all_offers'
+  | 'newsletter_title'
+  | 'newsletter_subtitle'
+  | 'newsletter_placeholder'
+  | 'newsletter_email_label'
+  | 'newsletter_button'
+  | 'newsletter_checking'
+  | 'newsletter_success'
+  | 'newsletter_success_no_email'
+  | 'newsletter_error'
+  | 'footer_tagline'
+  | 'footer_follow_us'
+  | 'footer_explore_heading'
+  | 'footer_legal_heading'
+  | 'footer_policies_heading'
+  | 'footer_cookie_settings'
+  | 'footer_responsibly_lead'
+  | 'footer_disclaimer'
+  | 'footer_copyright'
+  | 'footer_postal_address'
 
 /**
  * ONLY KEYS SOMEBODY OVERRODE ARE PRESENT, and that absence is the contract.
@@ -165,6 +191,58 @@ export type SpecialOfferPageCopy = Partial<Record<OfferCopyKey, string>>
  */
 export type SpecialOfferListingCopy = Partial<
   Pick<SpecialOfferPageCopy, 'listing_title' | 'listing_intro' | 'listing_empty'>
+>
+
+/** The chrome keys, as the root layout groups them. */
+export type SiteChromeNavKey =
+  | 'logo_tagline'
+  | 'nav_casinos'
+  | 'nav_offers'
+  | 'nav_categories'
+  | 'nav_all_casinos'
+  | 'nav_all_offers'
+
+export type SiteChromeNewsletterKey =
+  | 'newsletter_title'
+  | 'newsletter_subtitle'
+  | 'newsletter_placeholder'
+  | 'newsletter_email_label'
+  | 'newsletter_button'
+  | 'newsletter_checking'
+  | 'newsletter_success'
+  | 'newsletter_success_no_email'
+  | 'newsletter_error'
+
+export type SiteChromeFooterKey =
+  | 'footer_tagline'
+  | 'footer_follow_us'
+  | 'footer_explore_heading'
+  | 'footer_legal_heading'
+  | 'footer_policies_heading'
+  | 'footer_cookie_settings'
+  | 'footer_responsibly_lead'
+  | 'footer_disclaimer'
+  | 'footer_copyright'
+  | 'footer_postal_address'
+
+/**
+ * The header, newsletter bar and footer's copy, from `GET /site-copy`.
+ *
+ * Read by the ROOT LAYOUT, so it reaches every page on the site — not only the
+ * offer pages. Site-scoped only: the footer under a BitStarz offer is the same
+ * footer as the one on the home page, so there is no casino whose wording it
+ * could carry.
+ *
+ * Same contract as everything else in this feature: only overridden keys are
+ * present, `{}` means nobody has changed anything, and the layout falls back to
+ * the strings in its own `copy.ts`. That fallback is what keeps each domain's
+ * footer reading differently from its siblings'.
+ *
+ * `{site}` is already substituted. `{year}` is NOT — the page replaces it at
+ * render, so an hour of ISR cannot print last year's into January.
+ */
+export type SiteChromeCopy = Partial<
+  Record<SiteChromeNavKey | SiteChromeNewsletterKey | SiteChromeFooterKey, string>
 >
 
 /**
