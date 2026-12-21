@@ -59,13 +59,13 @@ const router = createRouter({
           meta: { requiresAuth: true, title: 'SEO patterns' },
         },
         {
-          // The "Claim it in 3 steps" block on this site's offer pages.
-          // Nested under the site: the wording belongs to one domain, the
-          // same reason navigation and the SEO patterns are.
-          path: 'sites/:id/claim-guide',
-          name: 'site-claim-guide',
-          component: () => import('@/views/sites/ClaimGuide.vue'),
-          meta: { requiresAuth: true, title: 'Claim steps' },
+          // Every editable string on this site's offer pages, site-wide or for
+          // one casino. Nested under the site: the wording belongs to one
+          // domain, the same reason navigation and the SEO patterns are.
+          path: 'sites/:id/offer-page-copy',
+          name: 'site-offer-page-copy',
+          component: () => import('@/views/sites/OfferPageCopy.vue'),
+          meta: { requiresAuth: true, title: 'Offer page texts' },
         },
         {
           path: 'sites/:id/redirects',

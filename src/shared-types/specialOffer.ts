@@ -82,40 +82,64 @@ export interface SpecialOffer {
   /** Structured bonus terms. Additive — `bonuses` stays the scannable headline. */
   terms?: SpecialOfferTerms
   /**
-   * The "Claim it in 3 steps" block, already resolved for this offer on this
-   * site. Present on the DETAIL endpoint only — see `SpecialOfferClaimGuide`.
+   * Editable page copy, already resolved for this offer on this site. Present
+   * on the DETAIL endpoint only — see `SpecialOfferPageCopy`.
    */
-  claim_guide?: SpecialOfferClaimGuide
-}
-
-/** One numbered card in the claim block. */
-export interface SpecialOfferClaimStep {
-  title: string
-  body: string
+  page_copy?: SpecialOfferPageCopy
 }
 
 /**
- * The claim block, server-resolved.
+ * Every string on the offer page an admin may rewrite.
  *
- * Returned by `/special-offers/{slug}` ONLY — never on a listing, where the
- * same nine strings would repeat on every card.
+ * The scope is (site, casino): the casino's own wording on this domain, over
+ * this site's default, and BitStarz on one site can read differently from
+ * BitStarz on another.
  *
- * Everything is already decided by the time it arrives: the heading and the
- * three steps are this site's wording where an admin overrode it and the
- * shipped default everywhere else, `{casino}` has become the operator's name
- * (or "the casino"), and the third step is the bonus-code variant when the
- * offer carries a code. A page renders it as given.
+ * Two of these keys are produced by the server from a pair of alternates, so a
+ * page never has to know the alternate exists:
  *
- * OPTIONAL on purpose, and pages must keep their own copy of the default
- * wording: an API that predates this field, or one that cannot be reached,
- * leaves it undefined, and the block falls back to the sentences the site has
- * always shipped rather than disappearing.
+ *   step_three_*  the bonus-code wording when the offer carries a code
+ *   claim_cta     the short label when the bonus headline does not fit a button
  */
-export interface SpecialOfferClaimGuide {
-  heading: string
-  /** Always three, in order. */
-  steps: SpecialOfferClaimStep[]
-}
+export type OfferCopyKey =
+  | 'sticky_cta'
+  | 'claim_cta'
+  | 'microcopy_deposit'
+  | 'microcopy_tail'
+  | 'claim_heading'
+  | 'step_one_title'
+  | 'step_one_body'
+  | 'step_two_title'
+  | 'step_two_body'
+  | 'step_three_title'
+  | 'step_three_body'
+  | 'terms_heading'
+  | 'terms_offer_by'
+  | 'about_heading'
+  | 'review_link'
+  | 'more_heading'
+  | 'more_show_all'
+  | 'more_card_cta'
+  | 'footer_note'
+
+/**
+ * ONLY KEYS SOMEBODY OVERRODE ARE PRESENT, and that absence is the contract.
+ *
+ * Each site ships its own wording for this page, and those sentences differ —
+ * one says "View offer \u2192", another "See the bonus". If the API resolved every
+ * key to one canonical default, shipping this feature would flatten 14 sites
+ * onto a single voice. So a page reads every string as
+ *
+ *   copy?.about_heading ?? 'About this offer'
+ *
+ * where the right-hand side is that page's own text. An unreachable API, or
+ * one deployed before this field existed, is therefore indistinguishable from
+ * "nobody has overridden anything", which is exactly right.
+ *
+ * Tokens (`{casino}`, `{code}`, `{bonus}`, `{min_deposit}`, `{bonus_type}`,
+ * `{site}`) are already substituted.
+ */
+export type SpecialOfferPageCopy = Partial<Record<OfferCopyKey, string>>
 
 /**
  * The terms a player needs before depositing.
