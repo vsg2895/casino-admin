@@ -287,6 +287,14 @@ async function toggleActive(site: Site): Promise<void> {
                 @click="router.push({ name: 'site-redirects', params: { id: site.id } })"
               />
               <Button
+                icon="pi pi-list-check"
+                size="small"
+                text
+                severity="secondary"
+                v-tooltip="'Claim steps'"
+                @click="router.push({ name: 'site-claim-guide', params: { id: site.id } })"
+              />
+              <Button
                 icon="pi pi-comments"
                 size="small"
                 text

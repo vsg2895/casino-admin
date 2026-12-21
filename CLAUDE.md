@@ -12,7 +12,7 @@ Conventions: [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md)
 
 | Area | Screens |
 |------|---------|
-| **Sites** | list, register (one-time key modal), edit, rotate key, deactivate, **Show operated-by line** (inherit / on / off) |
+| **Sites** | list, register (one-time key modal), edit, rotate key, deactivate, **Show operated-by line** (inherit / on / off); per-site screens: Navigation, Authors, SEO patterns, Redirects, **Claim steps** (`sites/:id/claim-guide` — the “Claim it in 3 steps” block on the offer page; every field optional, empty = the wording the site ships, shown as placeholder text), Forum page, Guides, News, Cache |
 | **Operator** | `/operator` — the ONE global parent brand: name, domain, postal address, network-wide operated-by switch. Feeds `{{operator_*}}` in the Verify Email template and the domain every verify link points at |
 | **Content** | Casinos (+ Attach to Sites, + Countries), Special Offers, Categories, Countries, Reviews (moderation), CMS/Legal Pages, Social Links |
 | **Email templates** | per site: Email Template (welcome), Verify Email, Promotion Email; plus the **global** Promotion-after-verification |

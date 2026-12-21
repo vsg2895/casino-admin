@@ -81,6 +81,40 @@ export interface SpecialOffer {
   is_indexable: boolean
   /** Structured bonus terms. Additive — `bonuses` stays the scannable headline. */
   terms?: SpecialOfferTerms
+  /**
+   * The "Claim it in 3 steps" block, already resolved for this offer on this
+   * site. Present on the DETAIL endpoint only — see `SpecialOfferClaimGuide`.
+   */
+  claim_guide?: SpecialOfferClaimGuide
+}
+
+/** One numbered card in the claim block. */
+export interface SpecialOfferClaimStep {
+  title: string
+  body: string
+}
+
+/**
+ * The claim block, server-resolved.
+ *
+ * Returned by `/special-offers/{slug}` ONLY — never on a listing, where the
+ * same nine strings would repeat on every card.
+ *
+ * Everything is already decided by the time it arrives: the heading and the
+ * three steps are this site's wording where an admin overrode it and the
+ * shipped default everywhere else, `{casino}` has become the operator's name
+ * (or "the casino"), and the third step is the bonus-code variant when the
+ * offer carries a code. A page renders it as given.
+ *
+ * OPTIONAL on purpose, and pages must keep their own copy of the default
+ * wording: an API that predates this field, or one that cannot be reached,
+ * leaves it undefined, and the block falls back to the sentences the site has
+ * always shipped rather than disappearing.
+ */
+export interface SpecialOfferClaimGuide {
+  heading: string
+  /** Always three, in order. */
+  steps: SpecialOfferClaimStep[]
 }
 
 /**
