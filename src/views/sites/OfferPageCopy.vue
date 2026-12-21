@@ -54,11 +54,21 @@ const scopeOptions = computed(() => [
   })),
 ])
 
-/** The catalogue, in the server's order, grouped into cards. */
+/**
+ * The catalogue, in the server's order, grouped into cards.
+ *
+ * Under a casino the listing-page keys are DROPPED rather than disabled: the
+ * /special-offers listing shows many casinos at once, so there is no casino
+ * whose heading it could be, and the API refuses those keys on a casino scope.
+ * Showing a field that cannot be saved is worse than not showing it.
+ */
 const groups = computed((): Array<{ name: string; keys: string[] }> => {
+  const listingOnly = new Set(data.value?.listing_keys ?? [])
+  const casinoScoped = data.value?.scope.casino_id !== null && data.value?.scope.casino_id !== undefined
   const out: Array<{ name: string; keys: string[] }> = []
 
   for (const [key, spec] of Object.entries(data.value?.catalogue ?? {})) {
+    if (casinoScoped && listingOnly.has(key)) continue
     const last = out[out.length - 1]
     if (last !== undefined && last.name === spec.group) last.keys.push(key)
     else out.push({ name: spec.group, keys: [key] })
@@ -67,9 +77,10 @@ const groups = computed((): Array<{ name: string; keys: string[] }> => {
   return out
 })
 
-const changedCount = computed(
-  (): number => Object.values(texts.value).filter((v) => (v ?? '').trim() !== '').length,
-)
+const changedCount = computed((): number => {
+  const shown = new Set(groups.value.flatMap((g) => g.keys))
+  return Object.entries(texts.value).filter(([k, v]) => shown.has(k) && (v ?? '').trim() !== '').length
+})
 
 const scopeLabel = computed((): string =>
   data.value?.scope.casino_name ?? (site.value?.name ?? 'this site'),
@@ -112,7 +123,14 @@ async function load(scope: number | null): Promise<void> {
 async function save(): Promise<void> {
   saving.value = true
   try {
-    apply((await copyApi.updateOfferPageCopy(siteId, casinoId.value, { texts: texts.value }).then((r) => r)).data)
+    // Send only the fields this scope is showing. Under a casino that drops
+    // the listing keys, which the API would otherwise refuse — and refuse the
+    // whole save with them.
+    const shown = new Set(groups.value.flatMap((g) => g.keys))
+    const payload = Object.fromEntries(
+      Object.entries(texts.value).filter(([key]) => shown.has(key)),
+    )
+    apply((await copyApi.updateOfferPageCopy(siteId, casinoId.value, { texts: payload })).data)
     toast.add({
       severity: 'success',
       summary: 'Saved',
@@ -190,6 +208,10 @@ onMounted(async () => {
         <strong>Site default</strong> is what every casino on this site uses. Pick a casino to give
         that operator its own wording here — it inherits every field you leave empty, so BitStarz
         can have its own claim steps while reading the site's headings.
+      </p>
+      <p v-if="data && data.scope.casino_id !== null" class="mt-1 text-xs text-gray-500">
+        The <strong>Offers listing page</strong> group is hidden here: <code>/special-offers</code>
+        lists every casino at once, so its wording is set on <strong>Site default</strong> only.
       </p>
     </div>
 

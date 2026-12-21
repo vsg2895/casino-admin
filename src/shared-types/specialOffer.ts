@@ -127,6 +127,9 @@ export type OfferCopyKey =
   | 'more_show_all'
   | 'more_card_cta'
   | 'footer_note'
+  | 'listing_title'
+  | 'listing_intro'
+  | 'listing_empty'
 
 /**
  * ONLY KEYS SOMEBODY OVERRODE ARE PRESENT, and that absence is the contract.
@@ -146,6 +149,23 @@ export type OfferCopyKey =
  * `{site}`) are already substituted.
  */
 export type SpecialOfferPageCopy = Partial<Record<OfferCopyKey, string>>
+
+/**
+ * The /special-offers LISTING page's copy, from
+ * `GET /special-offers/page-copy`.
+ *
+ * Site-scoped only — the listing shows many casinos at once, so there is no
+ * casino whose wording it could carry. Same contract as the offer payload:
+ * only overridden keys are present, `{}` means nobody has changed anything,
+ * and the page falls back to its own headings.
+ *
+ * Its own endpoint rather than a key on the listing response, because a
+ * listing with no offers still needs its empty-state line and an array of
+ * offers cannot carry one.
+ */
+export type SpecialOfferListingCopy = Partial<
+  Pick<SpecialOfferPageCopy, 'listing_title' | 'listing_intro' | 'listing_empty'>
+>
 
 /**
  * The terms a player needs before depositing.

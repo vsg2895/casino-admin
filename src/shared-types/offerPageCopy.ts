@@ -56,6 +56,12 @@ export interface OfferPageCopy {
    */
   inherited: Record<string, string>
   catalogue: Record<string, OfferCopyFieldSpec>
+  /**
+   * Keys that exist at site scope only — the listing page's. The screen hides
+   * them when a casino is picked, rather than offering fields the API would
+   * refuse on save.
+   */
+  listing_keys: string[]
   /** This site's attached casinos, for the scope picker. */
   casinos: OfferCopyCasinoOption[]
 }
