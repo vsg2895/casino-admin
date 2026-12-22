@@ -216,7 +216,8 @@ onMounted(async () => {
       </p>
       <p v-if="data && data.scope.casino_id !== null" class="mt-1 text-xs text-gray-500">
         The <strong>Offers listing page</strong>, <strong>Header &amp; navigation</strong>,
-        <strong>Newsletter bar</strong> and <strong>Site footer</strong> groups are hidden here.
+        <strong>Newsletter bar</strong>, <strong>Site footer</strong> and
+        <strong>Footer links</strong> groups are hidden here.
         <code>/special-offers</code> lists every casino at once, and the header, newsletter bar and
         footer wrap every page on the site — so none of them belongs to one operator. Set those on
         <strong>Site default</strong>.

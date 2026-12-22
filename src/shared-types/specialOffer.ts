@@ -160,6 +160,18 @@ export type OfferCopyKey =
   | 'footer_disclaimer'
   | 'footer_copyright'
   | 'footer_postal_address'
+  | 'footer_age_badge'
+  | 'footer_link_about'
+  | 'footer_link_contact'
+  | 'footer_link_privacy_policy'
+  | 'footer_link_terms'
+  | 'footer_link_cookie_policy'
+  | 'footer_link_disclaimer'
+  | 'footer_link_responsible_gambling'
+  | 'footer_link_affiliate_disclosure'
+  | 'footer_link_aml_policy'
+  | 'footer_link_kyc_policy'
+  | 'footer_link_editorial_policy'
 
 /**
  * ONLY KEYS SOMEBODY OVERRODE ARE PRESENT, and that absence is the contract.
@@ -228,6 +240,18 @@ export type SiteChromeFooterKey =
   | 'footer_disclaimer'
   | 'footer_copyright'
   | 'footer_postal_address'
+  | 'footer_age_badge'
+  | 'footer_link_about'
+  | 'footer_link_contact'
+  | 'footer_link_privacy_policy'
+  | 'footer_link_terms'
+  | 'footer_link_cookie_policy'
+  | 'footer_link_disclaimer'
+  | 'footer_link_responsible_gambling'
+  | 'footer_link_affiliate_disclosure'
+  | 'footer_link_aml_policy'
+  | 'footer_link_kyc_policy'
+  | 'footer_link_editorial_policy'
 
 /**
  * The header, newsletter bar and footer's copy, from `GET /site-copy`.
