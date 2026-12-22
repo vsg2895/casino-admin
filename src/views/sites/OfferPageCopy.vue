@@ -57,26 +57,23 @@ const scopeOptions = computed(() => [
 /**
  * The catalogue, in the server's order, grouped into cards.
  *
- * Under a casino the LISTING keys are DROPPED rather than disabled:
- * /special-offers shows many casinos at once, so there is no casino whose
- * heading it could be, and the API refuses those keys on a casino scope.
- * Showing a field that cannot be saved is worse than not showing it.
+ * Under a casino the SITE-ONLY keys are DROPPED rather than disabled. The
+ * /special-offers listing shows many casinos at once, and the header,
+ * newsletter bar and footer wrap every page on the site — so there is no
+ * casino whose wording either could be, and the API refuses those keys on a
+ * casino scope. Showing a field that cannot be saved is worse than not showing
+ * it.
  *
- * Everything else — including the header, newsletter bar and footer — IS
- * offered here. A casino's chrome applies on that operator's offer pages,
- * where the layout knows which casino the page is about.
- *
- * `site_only_keys` is read first only for a backend that predates this and
- * still refuses the chrome; the current backend omits it, so this falls
- * through to `listing_keys`.
+ * Falls back to `listing_keys` so a screen pointed at a backend that predates
+ * the chrome keys still hides what that backend will refuse.
  */
 const groups = computed((): Array<{ name: string; keys: string[] }> => {
-  const hidden = new Set(data.value?.site_only_keys ?? data.value?.listing_keys ?? [])
+  const siteOnly = new Set(data.value?.site_only_keys ?? data.value?.listing_keys ?? [])
   const casinoScoped = data.value?.scope.casino_id !== null && data.value?.scope.casino_id !== undefined
   const out: Array<{ name: string; keys: string[] }> = []
 
   for (const [key, spec] of Object.entries(data.value?.catalogue ?? {})) {
-    if (casinoScoped && hidden.has(key)) continue
+    if (casinoScoped && siteOnly.has(key)) continue
     const last = out[out.length - 1]
     if (last !== undefined && last.name === spec.group) last.keys.push(key)
     else out.push({ name: spec.group, keys: [key] })
@@ -218,16 +215,11 @@ onMounted(async () => {
         can have its own claim steps while reading the site's headings.
       </p>
       <p v-if="data && data.scope.casino_id !== null" class="mt-1 text-xs text-gray-500">
-        Only the <strong>Offers listing page</strong> group is hidden here —
-        <code>/special-offers</code> lists every casino at once, so its heading cannot belong to one
-        operator. Set those three on <strong>Site default</strong>.
-      </p>
-      <p v-if="data && data.scope.casino_id !== null" class="mt-1 text-xs text-gray-500">
-        The <strong>Header &amp; navigation</strong>, <strong>Newsletter bar</strong>,
-        <strong>Site footer</strong> and <strong>Footer links</strong> groups set here apply on
-        <strong>this casino's offer pages only</strong>. Everywhere else on the site — the home
-        page, <code>/casinos</code>, <code>/categories</code> — the header and footer keep the
-        <strong>Site default</strong> wording, because those pages are not about one operator.
+        The <strong>Offers listing page</strong>, <strong>Header &amp; navigation</strong>,
+        <strong>Newsletter bar</strong> and <strong>Site footer</strong> groups are hidden here.
+        <code>/special-offers</code> lists every casino at once, and the header, newsletter bar and
+        footer wrap every page on the site — so none of them belongs to one operator. Set those on
+        <strong>Site default</strong>.
       </p>
     </div>
 

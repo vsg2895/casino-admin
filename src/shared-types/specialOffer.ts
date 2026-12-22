@@ -121,10 +121,6 @@ export type OfferCopyKey =
   | 'step_three_body'
   | 'terms_heading'
   | 'terms_offer_by'
-  | 'terms_label_wagering'
-  | 'terms_label_min_deposit'
-  | 'terms_label_max_cashout'
-  | 'terms_label_bonus_code'
   | 'about_heading'
   | 'review_link'
   | 'more_heading'
@@ -160,18 +156,6 @@ export type OfferCopyKey =
   | 'footer_disclaimer'
   | 'footer_copyright'
   | 'footer_postal_address'
-  | 'footer_age_badge'
-  | 'footer_link_about'
-  | 'footer_link_contact'
-  | 'footer_link_privacy_policy'
-  | 'footer_link_terms'
-  | 'footer_link_cookie_policy'
-  | 'footer_link_disclaimer'
-  | 'footer_link_responsible_gambling'
-  | 'footer_link_affiliate_disclosure'
-  | 'footer_link_aml_policy'
-  | 'footer_link_kyc_policy'
-  | 'footer_link_editorial_policy'
 
 /**
  * ONLY KEYS SOMEBODY OVERRODE ARE PRESENT, and that absence is the contract.
@@ -240,18 +224,6 @@ export type SiteChromeFooterKey =
   | 'footer_disclaimer'
   | 'footer_copyright'
   | 'footer_postal_address'
-  | 'footer_age_badge'
-  | 'footer_link_about'
-  | 'footer_link_contact'
-  | 'footer_link_privacy_policy'
-  | 'footer_link_terms'
-  | 'footer_link_cookie_policy'
-  | 'footer_link_disclaimer'
-  | 'footer_link_responsible_gambling'
-  | 'footer_link_affiliate_disclosure'
-  | 'footer_link_aml_policy'
-  | 'footer_link_kyc_policy'
-  | 'footer_link_editorial_policy'
 
 /**
  * The header, newsletter bar and footer's copy, from `GET /site-copy`.
