@@ -58,17 +58,22 @@ export interface OfferPageCopy {
   inherited: Record<string, string>
   catalogue: Record<string, OfferCopyFieldSpec>
   /**
-   * Keys that exist at site scope only — the listing page's. Kept beside
-   * `site_only_keys` because an admin build made before the chrome keys
-   * existed still reads it.
+   * The keys the API still refuses at a casino scope — the listing page's.
+   * The screen hides them when a casino is picked, rather than offering
+   * fields that cannot be saved.
+   *
+   * The CHROME is no longer among them: a casino's header, newsletter bar and
+   * footer apply on that operator's offer pages.
    */
   listing_keys: string[]
   /**
-   * EVERY key that exists at site scope only: the listing page's and the
-   * chrome's. The screen hides them when a casino is picked, rather than
-   * offering fields the API would refuse on save.
+   * The wider set an OLDER backend sent, which also refused the chrome.
+   * Optional because the current backend omits it, which is what makes an
+   * admin build from before this change fall back to `listing_keys`.
+   *
+   * @deprecated Remove once no deployed backend still sends it.
    */
-  site_only_keys: string[]
+  site_only_keys?: string[]
   /** This site's attached casinos, for the scope picker. */
   casinos: OfferCopyCasinoOption[]
 }
