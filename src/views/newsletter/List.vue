@@ -27,7 +27,31 @@ const store = useNewsletterStore()
 const sitesStore = useSitesStore()
 const toast = useToast()
 
+/*
+ * WHICH WEBSITE THE SCREEN IS LOOKING AT.
+ *
+ * One picker, two jobs, as it always was: it is the Add form's target and the
+ * list's scope. `ALL_SITES` is the new third state, and it is a SENTINEL, not
+ * a site id — the admin API reads an absent `site_id` as "every site"
+ * (NewsletterController::filtered), so the listing, the count and the export
+ * only have to omit the parameter.
+ *
+ * Zero rather than null, because PrimeVue's Select renders its PLACEHOLDER for
+ * an empty model value: with null, picking "All Websites" would read back as
+ * though nothing had been chosen at all.
+ *
+ * Everything that needs a real site reads `scopedSiteId`, which is null under
+ * "All Websites" — so a sentinel can never be written to a row as a site_id.
+ */
+const ALL_SITES = 0
 const siteId = ref<number | null>(null)
+/** The chosen site, or null when the scope is every website. */
+const scopedSiteId = computed<number | null>(() =>
+  siteId.value && siteId.value !== ALL_SITES ? siteId.value : null,
+)
+/** True while the screen spans every website rather than one. */
+const everySite = computed(() => siteId.value === ALL_SITES)
+
 const view = ref<View>('active')
 const isTrash = computed(() => view.value === 'trash')
 const viewOptions: { label: string; value: View }[] = [
@@ -75,8 +99,18 @@ const importVerified = ref(false)
 const selected = ref<Newsletter[]>([])
 const selectedIds = computed(() => selected.value.map((n) => n.id))
 
-const siteOptions = computed(() => sitesStore.sites.map((s) => ({ label: `${s.name} (${s.domain})`, value: s.id })))
-const currentSiteLabel = computed(() => sitesStore.sites.find((s) => s.id === siteId.value)?.name ?? 'this site')
+// "All Websites" leads the list: the picker is read top-down, and the widest
+// scope is the one an admin reaches for when they do not know which site an
+// address belongs to — which is the whole point of searching across all of them.
+const siteOptions = computed(() => [
+  { label: 'All Websites', value: ALL_SITES },
+  ...sitesStore.sites.map((s) => ({ label: `${s.name} (${s.domain})`, value: s.id })),
+])
+const currentSiteLabel = computed(() =>
+  everySite.value
+    ? 'all websites'
+    : (sitesStore.sites.find((s) => s.id === siteId.value)?.name ?? 'this site'),
+)
 
 function formatDate(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—'
@@ -104,7 +138,9 @@ const totalRecords = computed(() => pager.value.total)
 // the count so the badge can never disagree with the rows on screen.
 function activeFilters(): { site_id?: number; trashed: boolean; verified?: boolean; search?: string } {
   return {
-    site_id: siteId.value ?? undefined,
+    // Omitted under "All Websites" — an absent site_id is what makes the
+    // server search every site's subscribers rather than one site's.
+    site_id: scopedSiteId.value ?? undefined,
     trashed: isTrash.value,
     // Omitted entirely when null, so the server sees no ?verified at all.
     ...(verifiedFilter.value === null ? {} : { verified: verifiedFilter.value }),
@@ -181,11 +217,15 @@ function clearSearch(): void {
   void applySearch()
 }
 
+// A subscriber belongs to exactly one site, so this reads `scopedSiteId` and
+// not the picker: under "All Websites" there is no site to add them to, and
+// the button says so rather than guessing one.
 async function add(): Promise<void> {
-  if (!siteId.value || !email.value.trim()) return
+  const site = scopedSiteId.value
+  if (!site || !email.value.trim()) return
   adding.value = true
   try {
-    await store.add({ site_id: siteId.value, email: email.value.trim() })
+    await store.add({ site_id: site, email: email.value.trim() })
     email.value = ''
     toast.add({ severity: 'success', summary: 'Added', detail: 'Subscriber added.', life: 2500 })
   } catch {
@@ -198,7 +238,10 @@ async function add(): Promise<void> {
 async function doExport(): Promise<void> {
   exporting.value = true
   try {
-    await exportNewsletters(siteId.value ?? undefined)
+    // Follows the scope: one site, or — under "All Websites" — every one of
+    // them, in which case the CSV carries a Website column so the rows can
+    // still be told apart.
+    await exportNewsletters(scopedSiteId.value ?? undefined)
   } finally {
     exporting.value = false
   }
@@ -206,8 +249,13 @@ async function doExport(): Promise<void> {
 
 // ── Excel / CSV import ────────────────────────────────────────────────────────
 function triggerImport(): void {
-  if (!siteId.value) {
-    toast.add({ severity: 'warn', summary: 'Pick a site', detail: 'Choose a site to import subscribers into.', life: 4000 })
+  if (!scopedSiteId.value) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Pick a site',
+      detail: 'Choose one website to import subscribers into — an imported address has to belong somewhere.',
+      life: 4000,
+    })
     return
   }
   fileInput.value?.click()
@@ -218,7 +266,7 @@ function onFileSelected(e: Event): void {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = '' // allow re-picking the same file
-  if (!file || !siteId.value) return
+  if (!file || !scopedSiteId.value) return
 
   pendingFile.value = file
   importVerified.value = false // default: import as unverified
@@ -232,12 +280,13 @@ const IMPORT_POLL_MS = 1500
 const IMPORT_POLL_TIMEOUT_MS = 15 * 60 * 1000
 
 async function runImport(): Promise<void> {
-  if (!pendingFile.value || !siteId.value) return
+  const site = scopedSiteId.value
+  if (!pendingFile.value || !site) return
 
   importing.value = true
   importProgress.value = null
   try {
-    const queued = await importNewsletters(siteId.value, pendingFile.value, importVerified.value)
+    const queued = await importNewsletters(site, pendingFile.value, importVerified.value)
     importProgress.value = queued
 
     // A synchronous queue finishes before the response comes back; otherwise poll.
@@ -339,9 +388,20 @@ function confirmDeleteSelected(): Promise<void> {
  */
 const searchBlocksDeleteAll = computed(() => appliedSearch.value !== '')
 
+/*
+ * "Delete all" is a PER-SITE action and stays one. With every website in
+ * scope the same button would offer to trash every subscriber on the network
+ * in a single press; the endpoint would carry it out, since an absent site_id
+ * means "all" there too. The screen declines to ask the question.
+ */
+const scopeBlocksDeleteAll = computed(() => everySite.value)
+
 function confirmDeleteAll(): Promise<void> {
   return run(async () => {
-    const n = await store.removeAll(siteId.value ?? undefined)
+    // Belt and braces: never send this one unscoped, whatever the button did.
+    const site = scopedSiteId.value
+    if (!site) return
+    const n = await store.removeAll(site)
     selected.value = []
     showAllDelete.value = false
     notify(`${n} subscriber(s) moved to trash.`)
@@ -405,8 +465,20 @@ onMounted(async () => {
       <form class="flex flex-wrap gap-3" @submit.prevent="add">
         <Select v-model="siteId" :options="siteOptions" option-label="label" option-value="value" placeholder="Site" class="w-56" />
         <InputText v-model="email" type="email" class="flex-1" placeholder="user@gmail.com" />
-        <Button type="submit" label="Send" :loading="adding" :disabled="!siteId || !email.trim()" />
+        <Button
+          type="submit"
+          label="Create"
+          :loading="adding"
+          :disabled="!scopedSiteId || !email.trim()"
+          v-tooltip.top="everySite ? 'Pick one website — a subscriber belongs to a single site.' : undefined"
+        />
       </form>
+      <!-- The picker is shared with the list below, so "All Websites" is a
+           reachable state here even though nothing can be created in it. Say
+           why the button is off rather than leaving it dead. -->
+      <p v-if="everySite" class="mt-2 text-xs text-gray-500">
+        <strong>All Websites</strong> scopes the list and the search below. Choose one website to add a subscriber.
+      </p>
     </section>
 
     <section>
@@ -447,6 +519,7 @@ onMounted(async () => {
             </div>
             <p class="mt-1 text-xs text-gray-400">
               Matches the start of an address. Begin with <strong>@</strong> to find a whole domain.
+              <span v-if="everySite" class="text-indigo-500">Searching every website.</span>
             </p>
           </div>
 
@@ -474,8 +547,8 @@ onMounted(async () => {
               severity="danger"
               outlined
               size="small"
-              :disabled="store.items.length === 0 || searchBlocksDeleteAll"
-              v-tooltip.top="searchBlocksDeleteAll ? 'Clear the search first — this deletes every subscriber on the site, not just the matches.' : undefined"
+              :disabled="store.items.length === 0 || searchBlocksDeleteAll || scopeBlocksDeleteAll"
+              v-tooltip.top="scopeBlocksDeleteAll ? 'Pick one website — this never runs across all of them at once.' : searchBlocksDeleteAll ? 'Clear the search first — this deletes every subscriber on the site, not just the matches.' : undefined"
               @click="showAllDelete = true"
             />
             <Button label="Import Excel" icon="pi pi-upload" outlined size="small" :loading="importing" v-tooltip.top="'Upload an .xlsx or .csv with an Email column'" @click="triggerImport" />
@@ -535,6 +608,21 @@ onMounted(async () => {
           <Column field="email" header="Email address">
             <template #body="{ data }: { data: Newsletter }">
               <span class="text-gray-900">{{ data.email }}</span>
+            </template>
+          </Column>
+
+          <!--
+            WHICH SITE the address is on — shown only while the list spans all
+            of them. The same address can legitimately exist on several sites
+            (the unique key is (site_id, email)), so a cross-site result set
+            without this column shows rows that look like duplicates and are
+            not. Scoped to one site the column would repeat one value down the
+            whole page, which is why it is conditional rather than always on.
+          -->
+          <Column v-if="everySite" header="Website" :style="{ width: '190px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <span v-if="data.site" class="text-gray-700">{{ data.site.name }}</span>
+              <span v-else class="text-gray-300">—</span>
             </template>
           </Column>
 
