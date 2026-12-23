@@ -114,6 +114,13 @@ export interface SpecialOfferVisit {
   last_claim_click_at: string | null
   ip_offer_opens: number
   ip_offer_visits: number
+  /**
+   * Clicks by THIS address on THIS offer, across every visit it made — the
+   * click counterpart of `ip_offer_opens`. Falls back to the row's own
+   * `claim_clicks` when the address could not be resolved, because an unknown
+   * address is not an identity and is never summed with other unknown ones.
+   */
+  ip_offer_clicks: number
 
   /** The LAST open. `created_at` is the first. */
   last_opened_at: string | null

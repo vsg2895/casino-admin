@@ -120,3 +120,31 @@ export function updateArticle(
 export function deleteArticle(siteId: number, id: number, type: ArticleType = 'guide'): Promise<void> {
   return client.delete(`/admin/sites/${siteId}/articles/${id}${query(type)}`).then(() => undefined)
 }
+
+/** What a bulk delete actually did. `deleted` is measured, never predicted. */
+export type BulkDeleteResult = {
+  /** Ids asked for, after duplicates were dropped. */
+  requested: number
+  deleted: number
+  /** Skipped because they are pinned with "Keep forever". */
+  kept_forever: number
+  /** Asked for but not this site's, or not this type. */
+  not_found: number
+}
+
+/**
+ * Delete up to 200 posts in one request.
+ *
+ * POST, not DELETE, because it carries a body — and the server unwraps every
+ * link to the removed posts and revalidates the site ONCE for the batch,
+ * which a loop of single deletes could not do.
+ */
+export function bulkDeleteArticles(
+  siteId: number,
+  ids: number[],
+  type: ArticleType = 'guide',
+): Promise<BulkDeleteResult> {
+  return client
+    .post(`/admin/sites/${siteId}/articles/bulk-delete${query(type)}`, { ids })
+    .then((r) => r.data as BulkDeleteResult)
+}

@@ -555,6 +555,43 @@ onMounted(async () => {
         </template>
       </Column>
 
+      <!--
+        CLICKS — the other half of the funnel, read exactly like Opens above.
+
+        The big figure is every press of Claim on THIS offer from THIS
+        address, so it answers "did this visitor actually go to the operator,
+        and how often" rather than "did this one page view". Zero is a real
+        answer and is shown as one: a visitor who read the terms and left is
+        the single most common outcome on these pages, and a dash would make
+        it look like missing data instead of the finding it is.
+
+        The sub-line separates the address's total from THIS record's own
+        count, for the same reason Opens separates records: "3 clicks from
+        this address, 1 of them here" and "3 clicks all in this record" are
+        different visitors.
+
+        `?? 0` throughout, so a panel built after this still renders against
+        an API deployed before it, or before the migration has run.
+      -->
+      <Column header="Clicks">
+        <template #body="{ data }">
+          <span
+            v-if="(data.ip_offer_clicks ?? 0) > 0"
+            class="tabular-nums font-semibold text-emerald-600"
+            :title="`${data.ip_offer_clicks} Claim press(es) on this offer from ${data.primary_ip ?? 'this record'}`"
+          >{{ data.ip_offer_clicks }}</span>
+          <span v-else class="text-xs text-gray-400" title="This address never pressed Claim on this offer">
+            not clicked
+          </span>
+          <div
+            v-if="(data.ip_offer_clicks ?? 0) > 0 && (data.ip_offer_clicks ?? 0) !== (data.claim_clicks ?? 0)"
+            class="text-xs text-gray-500"
+          >
+            {{ data.claim_clicks ?? 0 }} in this record
+          </div>
+        </template>
+      </Column>
+
       <Column header="Flags">
         <template #body="{ data }">
           <div class="flex flex-wrap gap-1">

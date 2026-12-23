@@ -139,8 +139,20 @@ export interface UpsertArticlePayload {
  */
 export type ArticleRewriteState = 'rewritten' | 'not_attempted' | 'attempt_failed' | 'written_here'
 
-/** The admin listing's `rewrite` filter. `not_rewritten` = not_attempted + attempt_failed. */
-export type ArticleRewriteFilter = 'rewritten' | 'not_rewritten' | 'not_attempted' | 'attempt_failed'
+/**
+ * The admin listing's `rewrite` filter. `not_rewritten` = not_attempted + attempt_failed.
+ *
+ * `keep_forever` is the odd one out: it is not a rewrite state but shares the
+ * dropdown, because the dropdown is the listing's only filter. The server
+ * answers it outside the ingested-only narrowing the others get, so a post
+ * written by hand in the admin still appears when it is pinned.
+ */
+export type ArticleRewriteFilter =
+  | 'rewritten'
+  | 'not_rewritten'
+  | 'not_attempted'
+  | 'attempt_failed'
+  | 'keep_forever'
 
 export interface ArticleRewriteStatus {
   state: ArticleRewriteState

@@ -123,6 +123,9 @@ const REWRITE_FILTER_OPTIONS: { label: string; value: ArticleRewriteFilter | nul
   { label: 'Not rewritten', value: 'not_rewritten' },
   { label: 'Not rewritten — never tried', value: 'not_attempted' },
   { label: 'Not rewritten — tried, failed', value: 'attempt_failed' },
+  // Not a rewrite state — see ArticleRewriteFilter. Last, and separated by the
+  // label, so it does not read as a fifth kind of "rewritten".
+  { label: 'Keep forever (pinned)', value: 'keep_forever' },
 ]
 
 async function onRewriteFilter(value: ArticleRewriteFilter | null): Promise<void> {
@@ -206,6 +209,16 @@ function filterForRequest(): ArticleRewriteFilter | null {
 
 async function reload(): Promise<void> {
   loading.value = true
+  /*
+   * The ticks go with the rows they were made on.
+   *
+   * This list is lazy-paginated and filterable, so a selection that survived
+   * a page change or a filter change would be invisible AND still deleted —
+   * the editor would press "Delete 12 selected" looking at a page where they
+   * ticked three. Clearing here is the only place that covers every route in:
+   * paging, the rewrite filter, and the reload after a save or a delete.
+   */
+  selected.value = []
   try {
     // The listing carries no total (simple-paginated); the dedicated COUNT,
     // requested beside it, sizes the paginator. Never fatal.
@@ -562,6 +575,62 @@ async function save(): Promise<void> {
   }
 }
 
+/**
+ * The rows ticked for a bulk delete.
+ *
+ * Holds whole Articles rather than ids, because the dialog has to say how
+ * many of them are pinned BEFORE the request — see bulkKeptForever. Cleared
+ * on every reload, since a selection that survived a page change would be
+ * invisible and still get deleted.
+ */
+const selected = ref<Article[]>([])
+const bulkOpen = ref(false)
+const bulkBusy = ref(false)
+
+/**
+ * How many of the ticked posts the server will refuse to delete.
+ *
+ * Counted here only to WARN. The server filters them again and reports what
+ * it actually removed, so this number can never cause a pinned post to go.
+ */
+const bulkKeptForever = computed(
+  () => selected.value.filter((a) => a.keep_forever === true).length,
+)
+
+const bulkDeletable = computed(() => selected.value.length - bulkKeptForever.value)
+
+async function confirmBulkDelete(): Promise<void> {
+  if (selected.value.length === 0) return
+  bulkBusy.value = true
+  try {
+    const result = await articlesApi.bulkDeleteArticles(
+      siteId,
+      selected.value.map((a) => a.id),
+      articleType,
+    )
+    bulkOpen.value = false
+    selected.value = []
+    await reload()
+
+    // The server's own counts, not the ones predicted above — if a post was
+    // pinned between ticking it and pressing Delete, this is what says so.
+    const parts = [`${result.deleted} deleted`]
+    if (result.kept_forever > 0) parts.push(`${result.kept_forever} kept (pinned)`)
+    if (result.not_found > 0) parts.push(`${result.not_found} already gone`)
+
+    toast.add({
+      severity: result.deleted > 0 ? 'success' : 'warn',
+      summary: result.deleted > 0 ? 'Deleted' : 'Nothing deleted',
+      detail: parts.join(' · '),
+      life: 4000,
+    })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'Could not delete the selected posts.', life: 4000 })
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 const deleting = ref<Article | null>(null)
 
 async function confirmDelete(): Promise<void> {
@@ -670,8 +739,35 @@ onMounted(async () => {
       </span>
     </div>
 
+    <!-- Appears only once something is ticked. A permanently visible bar with
+         a greyed-out Delete button would put a destructive control on a screen
+         whose main job is editing, every time it is opened. -->
+    <div
+      v-if="selected.length > 0"
+      class="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3"
+    >
+      <span class="text-sm font-medium text-red-900">
+        {{ selected.length }} selected
+      </span>
+      <span v-if="bulkKeptForever > 0" class="text-sm text-red-700">
+        — {{ bulkKeptForever }} pinned with “Keep forever” and will be skipped
+      </span>
+      <div class="ml-auto flex items-center gap-2">
+        <Button label="Clear" text size="small" @click="selected = []" />
+        <Button
+          :label="`Delete ${bulkDeletable} selected`"
+          icon="pi pi-trash"
+          severity="danger"
+          size="small"
+          :disabled="bulkDeletable === 0"
+          @click="bulkOpen = true"
+        />
+      </div>
+    </div>
+
     <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
       <DataTable
+        v-model:selection="selected"
         :value="items"
         :loading="loading"
         striped-rows
@@ -692,6 +788,11 @@ onMounted(async () => {
             {{ rewriteFilter && articleType === 'news' ? 'No posts match this rewrite filter.' : `No ${section.plural.toLowerCase()} yet.` }}
           </div>
         </template>
+
+        <!-- Ticking rows is the only way into the bulk delete, so the column
+             sits first and is always present; the button above stays disabled
+             until something is ticked. -->
+        <Column selection-mode="multiple" header-style="width:3rem" />
 
         <Column header="Title">
           <template #body="{ data }">
@@ -974,6 +1075,32 @@ onMounted(async () => {
         <Button :label="editingId ? 'Save' : section.newLabel" icon="pi pi-check" :loading="saving" @click="save" />
       </template>
     </Dialog>
+
+    <ConfirmDeleteDialog
+      :visible="bulkOpen"
+      :header="`Delete ${bulkDeletable} ${articleType === 'news' ? 'news posts' : 'guides'}`"
+      :confirm-disabled="bulkDeletable === 0 || bulkBusy"
+      @update:visible="bulkOpen = false"
+      @confirm="confirmBulkDelete"
+    >
+      <p class="mb-2">
+        Delete <strong>{{ bulkDeletable }}</strong>
+        {{ articleType === 'news' ? (bulkDeletable === 1 ? 'news post' : 'news posts') : (bulkDeletable === 1 ? 'guide' : 'guides') }}?
+      </p>
+      <!-- Said before the confirm, like the single-delete dialog: the server
+           skips pinned posts rather than failing the batch, and the editor
+           should know that is what will happen before pressing Delete. -->
+      <p v-if="bulkKeptForever > 0" class="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        {{ bulkKeptForever }} of the {{ selected.length }} selected
+        {{ bulkKeptForever === 1 ? 'is' : 'are' }} marked <strong>Keep forever</strong> and will be
+        left alone. Turn that toggle off first if you really mean to remove
+        {{ bulkKeptForever === 1 ? 'it' : 'them' }}.
+      </p>
+      <p v-if="articleType === 'news'" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        News deletion is <strong>permanent</strong>. Each URL will answer 410 Gone and links to
+        these posts are removed from every other page. This cannot be undone.
+      </p>
+    </ConfirmDeleteDialog>
 
     <ConfirmDeleteDialog
       :visible="deleting !== null"
