@@ -241,27 +241,66 @@ onMounted(async () => {
     <!-- Stat tiles. Each number comes from /stats under the SAME filters as
          the table, so the tiles and the rows always describe one set. -->
     <div v-if="stats" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <!-- Each window shows VISITS big and DISTINCT ADDRESSES under it. The
+           two answer different questions — how much traffic, and how many
+           different people — and reading them apart is what the owner asked
+           for. They do not sum across windows: one address seen last month and
+           again today is counted in both. -->
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Today</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_today.toLocaleString() }}</p>
+        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_today ?? 0).toLocaleString() }} unique</p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 7 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_7d.toLocaleString() }}</p>
+        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_7d ?? 0).toLocaleString() }} unique</p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 30 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_30d.toLocaleString() }}</p>
+        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_30d ?? 0).toLocaleString() }} unique</p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
-        <p class="text-xs text-gray-500">Unique addresses</p>
-        <p class="text-xl font-semibold tabular-nums">{{ stats.unique_ips.toLocaleString() }}</p>
+        <p class="text-xs text-gray-500">Total</p>
+        <p class="text-xl font-semibold tabular-nums">{{ stats.visits_total.toLocaleString() }}</p>
+        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_total ?? stats.unique_ips).toLocaleString() }} unique</p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">VPN suspected</p>
         <p class="text-xl font-semibold tabular-nums">
           {{ stats.vpn_percent }}%
           <span class="text-sm font-normal text-gray-500">({{ stats.vpn_suspected.toLocaleString() }})</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- The other half of the funnel. Opens say a page was read; these say the
+         Claim button was pressed. Clicks are SUMMED (one visit can press more
+         than once); the rate is counted on VISITS, so a double tap cannot push
+         it over 100%. -->
+    <div v-if="stats" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <p class="text-xs text-gray-500">Claim clicks today</p>
+        <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_today ?? 0).toLocaleString() }}</p>
+      </div>
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <p class="text-xs text-gray-500">Claim clicks · 7 days</p>
+        <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_7d ?? 0).toLocaleString() }}</p>
+      </div>
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <p class="text-xs text-gray-500">Claim clicks · 30 days</p>
+        <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_30d ?? 0).toLocaleString() }}</p>
+      </div>
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <p class="text-xs text-gray-500">Claim clicks · total</p>
+        <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_total ?? 0).toLocaleString() }}</p>
+      </div>
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <p class="text-xs text-gray-500">Clicked / opened</p>
+        <p class="text-xl font-semibold tabular-nums">
+          {{ stats.click_rate_percent ?? 0 }}%
+          <span class="text-sm font-normal text-gray-500">({{ (stats.clicked_visits ?? 0).toLocaleString() }})</span>
         </p>
       </div>
     </div>

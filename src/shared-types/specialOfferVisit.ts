@@ -102,6 +102,15 @@ export interface SpecialOfferVisit {
    * other unknowns.
    */
   open_count: number
+  /**
+   * How many times this visit pressed Claim, and when it last did.
+   *
+   * 0 is a real answer, not a gap: the page was opened and the button was not
+   * pressed. Together with `open_count` these two are the funnel — opens on
+   * one side, intent on the other.
+   */
+  claim_clicks: number
+  last_claim_click_at: string | null
   ip_offer_opens: number
   ip_offer_visits: number
 
@@ -141,7 +150,28 @@ export interface SpecialOfferVisitStats {
   visits_7d: number
   visits_30d: number
   visits_total: number
+  /** All-time distinct addresses. Kept for builds older than the per-window tiles. */
   unique_ips: number
+  /**
+   * Distinct addresses per window.
+   *
+   * These do NOT sum to the total: an address seen 40 days ago and again today
+   * is counted in both `unique_ips_30d` and `unique_ips_today`, which is what
+   * makes each one answer "how many different people in this window".
+   */
+  unique_ips_today: number
+  unique_ips_7d: number
+  unique_ips_30d: number
+  unique_ips_total: number
+  /** Claim presses, SUMMED — one visit can hold several. */
+  claim_clicks_today: number
+  claim_clicks_7d: number
+  claim_clicks_30d: number
+  claim_clicks_total: number
+  /** Visits with at least one press. The numerator of the conversion rate. */
+  clicked_visits: number
+  /** `clicked_visits` over `visits_total`, as an integer percent. */
+  click_rate_percent: number
   vpn_suspected: number
   /** Integer percent of the FILTERED set, not of all time. */
   vpn_percent: number
