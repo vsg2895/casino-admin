@@ -5,6 +5,7 @@
  * SpecialOfferVisitIpResource. snake_case, because that is what the API sends
  * — the admin converts at the boundary, it does not reshape the API.
  */
+import type { DeviceProfile } from './deviceProfile'
 
 import type { SignupIpSource } from './signupOrigin'
 
@@ -123,6 +124,20 @@ export interface SpecialOfferVisit {
   device_type: string | null
   browser: string | null
   os: string | null
+
+  /**
+   * The browser's OWN report, as the newsletter and the forum already record
+   * it. The three fields above are parsed from the User-Agent, which browsers
+   * freeze and clients may lie in; this is what the page actually asked the
+   * browser and got back.
+   *
+   * `null` for a visit recorded before the column existed, one from a client
+   * with JavaScript off, or a direct API call — rendered as a dash, because
+   * "never asked" and "asked and learned nothing" are different facts.
+   */
+  device: DeviceProfile | null
+  /** Server-built one-liner ("Mobile · iOS 17.4 · Safari 17"); '' when empty. */
+  device_summary: string
   /** What the visitor answered in the cookie banner when this was recorded. */
   consent: 'all' | 'necessary' | null
 

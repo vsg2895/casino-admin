@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
+import DeviceCell from '@/components/DeviceCell.vue'
 import Select from 'primevue/select'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -497,6 +498,16 @@ onMounted(async () => {
           </span>
           <span v-else class="text-gray-400">—</span>
           <div v-if="data.city" class="text-xs text-gray-500">{{ data.city }}</div>
+        </template>
+      </Column>
+
+      <!-- Next to Location, as on the Newsletter and Users screens and for
+           the same reason: the country says WHERE somebody opened the offer,
+           this says WHAT on. A datacentre address and a real phone read alike
+           until the two sit side by side. -->
+      <Column header="Device" :style="{ width: '210px' }">
+        <template #body="{ data }">
+          <DeviceCell :device="data.device ?? null" :summary="data.device_summary ?? ''" />
         </template>
       </Column>
 
