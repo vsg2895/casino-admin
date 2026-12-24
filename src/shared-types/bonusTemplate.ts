@@ -152,6 +152,8 @@ export type BonusTemplateOptionalBlock =
   | 'offer_terms'
   | 'cta_button_text'
   | 'cta_button_url'
+  | 'see_more_button_text'
+  | 'see_more_button_url'
   | 'secondary_text'
   | 'disclaimer_text'
   | 'responsible_notice_text'
@@ -241,6 +243,22 @@ export interface BonusTemplateMessage extends BonusTemplateColors {
   cta_button_text: string | null
   /** Empty falls back to the bonus's own link. */
   cta_button_url: string | null
+
+  /**
+   * The optional "See more" button — the one that points AWAY from the offer.
+   *
+   * Drawn by BOTH layouts, unlike the two buttons above, which the multi
+   * layout omits because its offers are the rows. It sits below the offer (or
+   * below the list) and is the campaign's way of sending a reader on to
+   * everything else.
+   *
+   * NO FALLBACK LINK, and that is the difference from every other button here:
+   * an empty `see_more_button_url` hides it rather than inheriting the offer's
+   * URL, because a "See more" landing on the offer is the CTA above it with a
+   * different word on it. Both halves are needed or nothing is drawn.
+   */
+  see_more_button_text: string | null
+  see_more_button_url: string | null
   /** The ticket's big line — "100 Free Spins". */
   highlight_text: string | null
   offer_terms: BonusTemplateOfferTerm[]

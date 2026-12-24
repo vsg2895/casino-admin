@@ -193,6 +193,8 @@ const form = reactive<{
   top_button_url: string
   cta_button_text: string
   cta_button_url: string
+  see_more_button_text: string
+  see_more_button_url: string
   highlight_text: string
   offer_terms: BonusTemplateOfferTerm[]
   /** The offer list — only read and only shown under the multi layout. */
@@ -244,6 +246,8 @@ const form = reactive<{
   top_button_url: '',
   cta_button_text: '',
   cta_button_url: '',
+  see_more_button_text: '',
+  see_more_button_url: '',
   highlight_text: '',
   offer_terms: [],
   bonus_rows: [],
@@ -300,6 +304,9 @@ function messagePayload(): Partial<BonusTemplateMessage> & { bonus_rows?: BonusT
     hero_url: orNull(form.hero_url),
     cta_button_text: orNull(form.cta_button_text),
     cta_button_url: orNull(form.cta_button_url),
+    // Sent for both layouts — this is the one button the multi layout draws.
+    see_more_button_text: orNull(form.see_more_button_text),
+    see_more_button_url: orNull(form.see_more_button_url),
     highlight_text: orNull(form.highlight_text),
     // A half-filled row is dropped rather than sent: the server would reject
     // it, and the operator who left it blank meant to leave it out.
@@ -768,6 +775,8 @@ async function load(id: number): Promise<void> {
     hero_url: t.hero_url ?? '',
     cta_button_text: t.cta_button_text ?? '',
     cta_button_url: t.cta_button_url ?? '',
+    see_more_button_text: t.see_more_button_text ?? '',
+    see_more_button_url: t.see_more_button_url ?? '',
     highlight_text: t.highlight_text ?? '',
     // Fresh objects, for the same reason recipient_site_ids is copied below.
     offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
@@ -1919,6 +1928,40 @@ function err(field: string): string | undefined {
                 <InputText v-model="form.cta_button_url" fluid placeholder="https://example.com/offer" />
                 <p class="mt-1 text-xs text-gray-400">Empty uses the casino link.</p>
                 <p v-if="err('cta_button_url')" class="mt-1 text-xs text-red-600">{{ err('cta_button_url') }}</p>
+              </div>
+            </div>
+
+            <!-- "See more" — NO v-if, unlike the two groups above.
+                 The top button and the CTA belong to the single layout, where
+                 there is one offer to point at; in the multi layout every row
+                 carries its own button and a global one would read as another
+                 offer. This button points AWAY from the offers and sits under
+                 them, so both layouts draw it and both layouts offer it here. -->
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <OptionalBlockLabel
+                  label="See more button text"
+                  block="see_more_button_text"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.see_more_button_text" fluid placeholder="See more offers" />
+                <p class="mt-1 text-xs text-gray-400">
+                  Sits under the offer{{ isMulti ? ' list' : '' }}. Needs the link beside it, or it is not drawn.
+                </p>
+                <p v-if="err('see_more_button_text')" class="mt-1 text-xs text-red-600">{{ err('see_more_button_text') }}</p>
+              </div>
+              <div>
+                <OptionalBlockLabel
+                  label="See more button link"
+                  block="see_more_button_url"
+                  remove-label="Remove link"
+                  v-model:hidden="form.hidden_blocks"
+                />
+                <InputText v-model="form.see_more_button_url" fluid placeholder="https://example.com/bonuses" />
+                <p class="mt-1 text-xs text-gray-400">
+                  <strong>Empty hides the button</strong> — unlike the others, this one never falls back to the casino link.
+                </p>
+                <p v-if="err('see_more_button_url')" class="mt-1 text-xs text-red-600">{{ err('see_more_button_url') }}</p>
               </div>
             </div>
           </div>
