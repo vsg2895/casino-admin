@@ -259,6 +259,24 @@ export interface BonusTemplateMessage extends BonusTemplateColors {
    */
   see_more_button_text: string | null
   see_more_button_url: string | null
+
+  /**
+   * The button's colours.
+   *
+   * `see_more_button_text_color` is the label AND the outline around it — one
+   * value, because a border in a different colour from the word inside reads
+   * as a mistake. Null falls back to the palette's accent colour, which is
+   * what the button used before these were editable.
+   *
+   * `see_more_button_color` is the FILL. Null is not a colour: it means no
+   * fill, which leaves the outlined button the feature shipped with. Setting
+   * it turns the same button solid.
+   *
+   * Neither is inherited from the branding site — it has no "See more" button
+   * to inherit from — so these sit outside the palette, like `row_tile_color`.
+   */
+  see_more_button_color: string | null
+  see_more_button_text_color: string | null
   /** The ticket's big line — "100 Free Spins". */
   highlight_text: string | null
   offer_terms: BonusTemplateOfferTerm[]

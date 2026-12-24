@@ -195,6 +195,8 @@ const form = reactive<{
   cta_button_url: string
   see_more_button_text: string
   see_more_button_url: string
+  see_more_button_color: string
+  see_more_button_text_color: string
   highlight_text: string
   offer_terms: BonusTemplateOfferTerm[]
   /** The offer list — only read and only shown under the multi layout. */
@@ -248,6 +250,8 @@ const form = reactive<{
   cta_button_url: '',
   see_more_button_text: '',
   see_more_button_url: '',
+  see_more_button_color: '',
+  see_more_button_text_color: '',
   highlight_text: '',
   offer_terms: [],
   bonus_rows: [],
@@ -307,6 +311,8 @@ function messagePayload(): Partial<BonusTemplateMessage> & { bonus_rows?: BonusT
     // Sent for both layouts — this is the one button the multi layout draws.
     see_more_button_text: orNull(form.see_more_button_text),
     see_more_button_url: orNull(form.see_more_button_url),
+    see_more_button_color: orNull(form.see_more_button_color),
+    see_more_button_text_color: orNull(form.see_more_button_text_color),
     highlight_text: orNull(form.highlight_text),
     // A half-filled row is dropped rather than sent: the server would reject
     // it, and the operator who left it blank meant to leave it out.
@@ -777,6 +783,8 @@ async function load(id: number): Promise<void> {
     cta_button_url: t.cta_button_url ?? '',
     see_more_button_text: t.see_more_button_text ?? '',
     see_more_button_url: t.see_more_button_url ?? '',
+    see_more_button_color: t.see_more_button_color ?? '',
+    see_more_button_text_color: t.see_more_button_text_color ?? '',
     highlight_text: t.highlight_text ?? '',
     // Fresh objects, for the same reason recipient_site_ids is copied below.
     offer_terms: (t.offer_terms ?? []).map((term) => ({ ...term })),
@@ -1962,6 +1970,56 @@ function err(field: string): string | undefined {
                   <strong>Empty hides the button</strong> — unlike the others, this one never falls back to the casino link.
                 </p>
                 <p v-if="err('see_more_button_url')" class="mt-1 text-xs text-red-600">{{ err('see_more_button_url') }}</p>
+              </div>
+            </div>
+
+            <!-- Its colours. Both optional, and both say what "unset" means,
+                 because for these two it is not the same answer: no fill leaves
+                 the button outlined, while no label colour means the accent. -->
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">See more button fill</label>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    class="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300"
+                    :value="form.see_more_button_color === '' ? '#ffffff' : form.see_more_button_color"
+                    @input="form.see_more_button_color = ($event.target as HTMLInputElement).value"
+                  />
+                  <Button
+                    v-if="form.see_more_button_color !== ''"
+                    label="None"
+                    size="small"
+                    text
+                    severity="secondary"
+                    @click="form.see_more_button_color = ''"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-gray-400">None leaves the button outlined. A colour makes it solid.</p>
+                <p v-if="err('see_more_button_color')" class="mt-1 text-xs text-red-600">{{ err('see_more_button_color') }}</p>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">See more button text &amp; outline</label>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="color"
+                    class="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300"
+                    :value="form.see_more_button_text_color === '' ? '#ffffff' : form.see_more_button_text_color"
+                    @input="form.see_more_button_text_color = ($event.target as HTMLInputElement).value"
+                  />
+                  <Button
+                    v-if="form.see_more_button_text_color !== ''"
+                    label="None"
+                    size="small"
+                    text
+                    severity="secondary"
+                    @click="form.see_more_button_text_color = ''"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-gray-400">
+                  The label and the outline around it. None uses the accent colour.
+                </p>
+                <p v-if="err('see_more_button_text_color')" class="mt-1 text-xs text-red-600">{{ err('see_more_button_text_color') }}</p>
               </div>
             </div>
           </div>
