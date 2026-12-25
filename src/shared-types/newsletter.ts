@@ -27,6 +27,18 @@ export interface Newsletter {
   country_code: string | null
   /** The country's NAME, which only the paid lookup supplies. */
   country: string | null
+  /**
+   * The country the SUBSCRIBER CHOSE on the signup form, as ISO 3166-1
+   * alpha-2 — a CLAIM, where the two fields above are an OBSERVATION.
+   *
+   * Null on most rows and that is normal: the field is optional, so a visitor
+   * who ignores it still subscribes. Null also on every row written before the
+   * form had it. Never confuse it with `country_code`: the interesting case is
+   * when the two DISAGREE, which is a traveller or a VPN.
+   */
+  declared_country_code: string | null
+  /** That code's English name, derived on the server so a rename reaches every row at once. */
+  declared_country: string | null
   region: string | null
   city: string | null
   /**

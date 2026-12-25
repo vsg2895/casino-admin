@@ -491,46 +491,15 @@ onMounted(async () => {
         </template>
       </Column>
 
-      <Column header="Location">
-        <template #body="{ data }">
-          <span v-if="data.country_code">
-            {{ countryFlag(data.country_code) }} {{ countryName(data.country_code, data.country) }}
-          </span>
-          <span v-else class="text-gray-400">—</span>
-          <div v-if="data.city" class="text-xs text-gray-500">{{ data.city }}</div>
-        </template>
-      </Column>
-
-      <!-- Next to Location, as on the Newsletter and Users screens and for
-           the same reason: the country says WHERE somebody opened the offer,
-           this says WHAT on. A datacentre address and a real phone read alike
-           until the two sit side by side. -->
-      <Column header="Device" :style="{ width: '210px' }">
-        <template #body="{ data }">
-          <DeviceCell :device="data.device ?? null" :summary="data.device_summary ?? ''" />
-        </template>
-      </Column>
-
-      <Column header="ISP">
-        <template #body="{ data }">
-          <span class="text-xs">{{ data.isp ?? '—' }}</span>
-        </template>
-      </Column>
-
-      <Column header="IPv4 / IPv6">
-        <template #body="{ data }">
-          <div class="font-mono text-xs">{{ data.client_ipv4 ?? '—' }}</div>
-          <div class="font-mono text-xs text-gray-500">{{ data.client_ipv6 ?? '—' }}</div>
-        </template>
-      </Column>
-
-      <Column header="IPs">
-        <template #body="{ data }">
-          <span class="tabular-nums">{{ data.unique_ip_count }}</span>
-        </template>
-      </Column>
-
       <!--
+        OPENS and CLICKS sit HERE, directly after the address, and not at the
+        far right where they began. Both figures are about THAT address — "how
+        many times did this IP open this offer, and did it ever press Claim" —
+        and at the end of the row they were past a horizontal scroll, so the
+        answer to the question the screen exists to answer was the one thing
+        not on screen. They stay a PAIR: the two halves of one funnel, read
+        together or not at all.
+
         OPENS — the number the dedup window used to hide.
 
         The big figure is every open of THIS offer from THIS address, repeats
@@ -580,7 +549,7 @@ onMounted(async () => {
             class="tabular-nums font-semibold text-emerald-600"
             :title="`${data.ip_offer_clicks} Claim press(es) on this offer from ${data.primary_ip ?? 'this record'}`"
           >{{ data.ip_offer_clicks }}</span>
-          <span v-else class="text-xs text-gray-400" title="This address never pressed Claim on this offer">
+          <span v-else class="text-gray-500" title="This address never pressed Claim on this offer">
             not clicked
           </span>
           <div
@@ -589,6 +558,45 @@ onMounted(async () => {
           >
             {{ data.claim_clicks ?? 0 }} in this record
           </div>
+        </template>
+      </Column>
+
+      <Column header="Location">
+        <template #body="{ data }">
+          <span v-if="data.country_code">
+            {{ countryFlag(data.country_code) }} {{ countryName(data.country_code, data.country) }}
+          </span>
+          <span v-else class="text-gray-400">—</span>
+          <div v-if="data.city" class="text-xs text-gray-500">{{ data.city }}</div>
+        </template>
+      </Column>
+
+      <!-- Next to Location, as on the Newsletter and Users screens and for
+           the same reason: the country says WHERE somebody opened the offer,
+           this says WHAT on. A datacentre address and a real phone read alike
+           until the two sit side by side. -->
+      <Column header="Device" :style="{ width: '210px' }">
+        <template #body="{ data }">
+          <DeviceCell :device="data.device ?? null" :summary="data.device_summary ?? ''" />
+        </template>
+      </Column>
+
+      <Column header="ISP">
+        <template #body="{ data }">
+          <span class="text-xs">{{ data.isp ?? '—' }}</span>
+        </template>
+      </Column>
+
+      <Column header="IPv4 / IPv6">
+        <template #body="{ data }">
+          <div class="font-mono text-xs">{{ data.client_ipv4 ?? '—' }}</div>
+          <div class="font-mono text-xs text-gray-500">{{ data.client_ipv6 ?? '—' }}</div>
+        </template>
+      </Column>
+
+      <Column header="IPs">
+        <template #body="{ data }">
+          <span class="tabular-nums">{{ data.unique_ip_count }}</span>
         </template>
       </Column>
 

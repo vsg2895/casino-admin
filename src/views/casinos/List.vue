@@ -236,6 +236,26 @@ const profileFileInput = ref<HTMLInputElement | null>(null)
 const importResult = ref<profilesApi.CasinoProfileImportResult | null>(null)
 const showImportResult = ref(false)
 
+// ── Casinos and their countries ─────────────────────────────────────────────
+// A separate file from the operator profiles above and a separate button: that
+// one is a ~30-column round-trip sheet meant to be edited and imported back,
+// this is a three-column read of which casino covers where. Putting the
+// countries into the profile sheet would have made an editable file carry a
+// column that import must ignore.
+const countriesExporting = ref(false)
+
+async function exportCountries(): Promise<void> {
+  countriesExporting.value = true
+  try {
+    // The screen's own filter, so the file is the rows on screen.
+    await casinosApi.exportCasinoCountries(missingParams.value)
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'Could not export the countries.', life: 4000 })
+  } finally {
+    countriesExporting.value = false
+  }
+}
+
 async function exportProfiles(): Promise<void> {
   profileExporting.value = true
   try {
@@ -294,6 +314,15 @@ async function onProfileFileChosen(event: Event): Promise<void> {
           aria-label="Missing custom content for site"
         />
         <RecordCount :label="missingSiteId === null ? 'Total Casinos' : 'Missing content'" :total="recordTotal" :loading="store.loading" />
+        <Button
+          label="Export countries"
+          icon="pi pi-download"
+          outlined
+          severity="secondary"
+          :loading="countriesExporting"
+          v-tooltip.top="'One row per casino: its name, how many countries it covers, and which'"
+          @click="exportCountries"
+        />
         <Button
           label="Export profiles"
           icon="pi pi-download"

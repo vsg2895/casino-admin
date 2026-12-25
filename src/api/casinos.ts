@@ -1,4 +1,5 @@
 import client from './client'
+import { downloadFile } from './download'
 import type { Casino } from '@shared/types/casino'
 import type { ApiResponse } from '@shared/types/api'
 import type { SimplePaginatedResponse } from '@shared/types/pagination'
@@ -37,6 +38,17 @@ export function listCasinos(params?: {
 // listing so the paginated query never carries its weight.
 export function countCasinos(params?: { missing_for_site?: number }): Promise<number> {
   return client.get<{ total: number }>('/admin/casinos/count', { params }).then((r) => r.data.total)
+}
+
+/**
+ * Every casino and the countries attached to it, as a CSV.
+ *
+ * Takes the SAME filter params the listing and the count take, so the file is
+ * the rows on screen — exporting under "Missing custom content for site X"
+ * gives those casinos, not all of them.
+ */
+export function exportCasinoCountries(params?: { missing_for_site?: number }): Promise<void> {
+  return downloadFile('/admin/casinos/export', 'casino-countries.csv', params)
 }
 
 export function getCasino(id: number): Promise<ApiResponse<Casino>> {

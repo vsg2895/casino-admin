@@ -5,8 +5,16 @@ import client from './client'
  * browser "Save As". Used for CSV exports that sit behind Sanctum auth, where
  * a plain anchor link would not carry the Authorization header.
  */
-export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const response = await client.get(path, { responseType: 'blob' })
+export async function downloadFile(
+  path: string,
+  fallbackName: string,
+  /**
+   * Query parameters, for an export that follows the screen's filters.
+   * Optional, so every existing caller is unchanged.
+   */
+  params?: Record<string, string | number | undefined>,
+): Promise<void> {
+  const response = await client.get(path, { responseType: 'blob', params })
 
   const disposition = response.headers['content-disposition'] as string | undefined
   const match = disposition?.match(/filename="?([^"]+)"?/)

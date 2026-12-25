@@ -172,10 +172,22 @@ export interface SpecialOfferVisitStats {
   visits_7d: number
   visits_30d: number
   visits_total: number
-  /** All-time distinct addresses. Kept for builds older than the per-window tiles. */
+  /** All-time distinct PRIMARY addresses. Kept for builds older than the per-window tiles. */
   unique_ips: number
   /**
-   * Distinct addresses per window.
+   * Distinct visitors per window — one address per visit, the PRIMARY one.
+   *
+   * NOT every address a visit exposed. A single visit records the transport
+   * peer, whatever the proxy headers claimed and both browser probes, so
+   * counting all of them made one person look like three or four and let this
+   * number EXCEED the visit count beside it. It is `primary_ip` — the address
+   * the resolver settled on, the one the Opens and Clicks columns group by and
+   * the one the dedup window keys on — so a reload or a return from the same
+   * address counts once, and the figure can never exceed the visits.
+   *
+   * Visits whose address could not be resolved are not counted: an unknown
+   * address is not an identity, and folding the unknown ones together would
+   * invent a visitor.
    *
    * These do NOT sum to the total: an address seen 40 days ago and again today
    * is counted in both `unique_ips_30d` and `unique_ips_today`, which is what

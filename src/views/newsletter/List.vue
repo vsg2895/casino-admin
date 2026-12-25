@@ -16,6 +16,10 @@ import { useSitesStore } from '@/stores/sitesStore'
 import { exportNewsletters, importNewsletters, getImportStatus, countNewsletters } from '@/api/newsletter'
 import { pagerMeta } from '@/utils/pagination'
 import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+// The declared country is a bare code with no origin behind it, so it needs
+// the flag helper directly rather than signupOrigin's placeFlag, which reads
+// `country_code` — the OBSERVED column — off the row.
+import { countryFlag } from '@/utils/country'
 import DeviceCell from '@/components/DeviceCell.vue'
 import RecordCount from '@/components/RecordCount.vue'
 import type { Newsletter } from '@shared/types/newsletter'
@@ -700,6 +704,36 @@ onMounted(async () => {
                 <span v-if="data.region" class="block text-xs text-gray-400">{{ data.region }}</span>
               </template>
               <span v-else class="text-gray-300">—</span>
+            </template>
+          </Column>
+
+          <!--
+            WHAT THEY SAID, immediately beside what their address resolved to.
+
+            Its own column rather than a fallback inside the one above,
+            because the two are different KINDS of fact and the useful reading
+            is the comparison. A claim folded into the observation would look
+            identical to a lookup that happened to return Austria, and the row
+            worth noticing — Frankfurt address, Austria chosen, i.e. a
+            traveller or a VPN — would disappear into the same cell.
+
+            A dash is the common case and is not a gap: the field is optional
+            on every subscribe form, so most rows have nothing here, and every
+            row that predates the form does too. It is drawn in the same pale
+            grey the Country column uses for "nothing recorded", so a reader
+            scanning down sees an absence rather than an error.
+          -->
+          <Column header="Declared" :style="{ width: '150px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <template v-if="data.declared_country">
+                <span v-tooltip.top="'Chosen by the subscriber on the signup form'">
+                  <span v-if="countryFlag(data.declared_country_code)" class="mr-1">
+                    {{ countryFlag(data.declared_country_code) }}
+                  </span>
+                  <span class="text-gray-900">{{ data.declared_country }}</span>
+                </span>
+              </template>
+              <span v-else class="text-gray-300" v-tooltip.top="'Not stated — the field is optional'">—</span>
             </template>
           </Column>
 
