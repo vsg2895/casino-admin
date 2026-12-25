@@ -230,6 +230,12 @@ onMounted(() => {
 // Filling ~30 factual fields per casino one form at a time does not scale, so
 // the profiles round-trip through a sheet. The export includes casinos with no
 // profile yet, which makes the file double as the work list.
+//
+// It also carries the casino's COUNTRIES, and that column is editable: it is
+// the only one backed by a pivot rather than a casino_details column, so a
+// blank cell detaches and an unknown country name is reported rather than
+// guessed at. A sheet exported BEFORE that column existed has no such heading
+// and leaves the attachments alone — see the importer.
 const profileExporting = ref(false)
 const profileImporting = ref(false)
 const profileFileInput = ref<HTMLInputElement | null>(null)
@@ -329,7 +335,7 @@ async function onProfileFileChosen(event: Event): Promise<void> {
           outlined
           severity="secondary"
           :loading="profileExporting"
-          v-tooltip.top="'One row per casino, every operator-profile field'"
+          v-tooltip.top="'One row per casino: its countries, then every operator-profile field. Editable and importable back'"
           @click="exportProfiles"
         />
         <Button
