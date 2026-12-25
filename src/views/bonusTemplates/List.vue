@@ -452,15 +452,21 @@ function offerCount(row: BonusTemplate): number {
           </template>
         </Column>
 
-        <Column header="" :style="{ width: '220px' }">
+        <!--
+          Wider than the icons need, and deliberately fixed: the first button
+          carries a WORD whose length changes with the state ("Activate" /
+          "Pause"), so a column sized to its content would shift the other five
+          icons sideways every time a campaign is switched on or off.
+        -->
+        <Column header="" :style="{ width: '300px' }">
           <template #body="{ data }: { data: BonusTemplate }">
             <div class="flex items-center justify-end gap-1">
               <Button
                 v-if="!data.is_active"
                 v-tooltip.top="'Start sending'"
                 icon="pi pi-play"
+                label="Activate"
                 text
-                rounded
                 severity="success"
                 :loading="busyId === data.id"
                 @click="activate(data)"
@@ -469,8 +475,8 @@ function offerCount(row: BonusTemplate): number {
                 v-else
                 v-tooltip.top="'Stop sending'"
                 icon="pi pi-pause"
+                label="Pause"
                 text
-                rounded
                 severity="warn"
                 :loading="busyId === data.id"
                 @click="pause(data)"
