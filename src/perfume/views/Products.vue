@@ -87,8 +87,16 @@ function priceOf(p: PerfumeProduct): string {
 }
 
 onMounted(async () => {
-  brands.value = await crud<PerfumeBrand>('brands').list().catch(() => [])
-  await load()
+  // `brands` is assigned inside its own leg, so a failure of `load()` cannot
+  // leave the brand filter empty — it was filled by the first statement in this
+  // hook before the two were parallelised.
+  await Promise.all([
+    crud<PerfumeBrand>('brands')
+      .list()
+      .then((rows) => { brands.value = rows })
+      .catch(() => { brands.value = [] }),
+    load(),
+  ])
 })
 </script>
 

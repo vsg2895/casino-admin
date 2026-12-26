@@ -218,8 +218,10 @@ const detailChecks = computed(() => {
 })
 
 onMounted(async () => {
-  try { await sitesStore.fetchSites() } catch { /* the filter stays empty */ }
-  await load()
+  await Promise.all([
+    sitesStore.fetchSites().catch(() => { /* the filter stays empty */ }),
+    load(),
+  ])
 })
 </script>
 

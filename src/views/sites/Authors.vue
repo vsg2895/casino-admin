@@ -153,8 +153,13 @@ function errorFor(prefix: string): string | undefined {
 }
 
 onMounted(async () => {
-  site.value = await sitesApi.getSite(siteId).then((r) => r.data).catch(() => null)
-  await reload()
+  // `siteId` comes from the route, not from the first response, so the two
+  // reads are independent.
+  const [loadedSite] = await Promise.all([
+    sitesApi.getSite(siteId).then((r) => r.data).catch(() => null),
+    reload(),
+  ])
+  site.value = loadedSite
 })
 </script>
 

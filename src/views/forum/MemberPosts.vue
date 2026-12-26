@@ -123,8 +123,7 @@ function when(iso: string | null): string {
 }
 
 onMounted(async () => {
-  await sitesStore.fetchSites().catch(() => undefined)
-  await load()
+  await Promise.all([sitesStore.fetchSites().catch(() => undefined), load()])
 })
 </script>
 

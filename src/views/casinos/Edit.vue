@@ -82,13 +82,17 @@ const detail = ref<CasinoDetail | null>(null)
 const detailSaving = ref(false)
 
 onMounted(async () => {
-  await categoriesStore.fetchCategories()
-  await countriesStore.ensureLoaded()
   const [{ data: casino }, attachRes, detailRes] = await Promise.all([
     casinosApi.getCasino(casinoId),
     attachmentsApi.getCasinoAttachments(casinoId),
     // Never 404s: a casino with no profile yet returns an all-null shell.
     detailsApi.getCasinoDetail(casinoId),
+    // The two lists the selects are built from. They were awaited one after
+    // the other ABOVE this block, which made opening the form five round
+    // trips deep instead of one — neither of them needs anything the others
+    // return, and everything below still runs only once all five are in.
+    categoriesStore.fetchCategories(),
+    countriesStore.ensureLoaded(),
   ])
   detail.value = detailRes
   Object.assign(form, {

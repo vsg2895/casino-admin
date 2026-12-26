@@ -48,9 +48,23 @@ const form = reactive<SpecialOfferFormModel>({
 })
 
 onMounted(async () => {
-  bonusCategories.value = await bonusApi.listBonusCategories().catch(() => [])
-  await casinosStore.fetchCasinos({ per_page: 100 })
-  const { data: offer } = await offersApi.getSpecialOffer(offerId)
+  // Three independent reads: the bonus types for the section picker, the
+  // casino list for the owner picker, and the offer itself. None of them needs
+  // another's answer, so they go out together rather than in a chain.
+  //
+  // The bonus types are assigned INSIDE their own leg, not from the destructured
+  // result. The picker used to be filled by the first statement in this hook, so
+  // it survived a failure of either of the other two; assigning it after the
+  // `Promise.all` would have emptied it whenever an unrelated request failed,
+  // because a rejected `Promise.all` never reaches the line after it.
+  const [, , { data: offer }] = await Promise.all([
+    bonusApi
+      .listBonusCategories()
+      .then((rows) => { bonusCategories.value = rows })
+      .catch(() => { bonusCategories.value = [] }),
+    casinosStore.fetchCasinos({ per_page: 100 }),
+    offersApi.getSpecialOffer(offerId),
+  ])
   Object.assign(form, {
     casino_id: offer.casino_id,
     // Was missing, and it was not only a display bug: save() spreads the whole

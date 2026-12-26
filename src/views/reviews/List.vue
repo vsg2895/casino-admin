@@ -224,8 +224,19 @@ function severityFor(s: CasinoReviewStatus): 'success' | 'warn' | 'secondary' {
 }
 
 onMounted(async () => {
-  await sitesStore.fetchSites()
+  /*
+   * These two go out together. `siteId` starts as null and the listing never
+   * reads the sites list, so nothing here waits on it.
+   *
+   * ONE deliberate difference from the sequential version: the bare `await
+   * sitesStore.fetchSites()` used to sit in front, so a failing `GET /sites`
+   * aborted this hook and left the table empty. Now the rows arrive and only
+   * the site filter is missing. The rejection still propagates out of
+   * `onMounted` exactly as before — the screen simply no longer withholds data
+   * it already has because an unrelated dropdown could not be filled.
+   */
   await Promise.all([
+    sitesStore.fetchSites(),
     reload(),
     refreshPending(),
     api.listReviewedCasinos().then((rows) => (casinos.value = rows)).catch(() => undefined),
