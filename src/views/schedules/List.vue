@@ -280,6 +280,15 @@ async function reload(): Promise<void> {
 // ── Create / edit dialog ────────────────────────────────────────────────────────
 const showDialog = ref(false)
 const editingId = ref<number | null>(null)
+/*
+ * The name of the schedule this dialog was copied from, or null.
+ *
+ * Separate from `editingId`, which stays null for a copy because a copy is a
+ * CREATE: the source row must not be touched. This ref exists only so the
+ * dialog can say which schedule it is a copy of — without it the header would
+ * read "New schedule" over a form the operator did not fill in.
+ */
+const duplicateOf = ref<string | null>(null)
 const saving = ref(false)
 const fieldErrors = ref<Record<string, string>>({})
 // The first level of the audience choice; `form.audience` holds the real value.
@@ -391,12 +400,21 @@ function openCreate(): void {
   void loadTags()
   audienceGroup.value = 'newsletters'
   editingId.value = null
+  duplicateOf.value = null
   fieldErrors.value = {}
   showDialog.value = true
 }
 
-function openEdit(s: EmailSchedule): void {
-  Object.assign(form, {
+/**
+ * A saved schedule as the form holds it.
+ *
+ * Shared by Edit and Duplicate so the two can never drift: a field added to
+ * the form has to be read here once, and both paths get it. The only
+ * difference between them is what the caller does afterwards with
+ * `editingId` — Edit points it at the row, Duplicate leaves it null.
+ */
+function formFrom(s: EmailSchedule): UpsertEmailSchedulePayload {
+  return {
     site_id: s.site_id,
     name: s.name ?? '',
     template: s.template,
@@ -425,11 +443,73 @@ function openEdit(s: EmailSchedule): void {
     sendgrid_key_id: s.sendgrid_key_id,
     mailgun_key_id: s.mailgun_key_id,
     active: s.active,
-  })
+  }
+}
+
+function openEdit(s: EmailSchedule): void {
+  Object.assign(form, formFrom(s))
   runOnceAt.value = s.run_once_at ? new Date(s.run_once_at) : null
   void loadTags()
   audienceGroup.value = groupOf(s.audience)
   editingId.value = s.id
+  duplicateOf.value = null
+  fieldErrors.value = {}
+  showDialog.value = true
+}
+
+/**
+ * The name a copy carries: "Daily offer" → "Daily offer (copy)", and a copy of
+ * a copy counts up rather than stacking suffixes.
+ *
+ * Two schedules may legitimately share a name, so this is a courtesy and not a
+ * uniqueness rule — it exists so a list of copies can still be told apart at a
+ * glance.
+ */
+function copyName(name: string): string {
+  const base = name.trim()
+
+  if (base === '') return 'Copy'
+
+  const numbered = base.match(/^(.*) \(copy(?: (\d+))?\)$/)
+
+  if (numbered) {
+    return `${numbered[1]} (copy ${Number(numbered[2] ?? 1) + 1})`
+  }
+
+  return `${base} (copy)`
+}
+
+/*
+ * Open the form filled in from an existing schedule, as a NEW one.
+ *
+ * Two deliberate differences from the row it copies:
+ *
+ *  - It starts PAUSED. A campaign is a thing that mails real people; a copy
+ *    saved as Active would be picked up by the next `promotions:dispatch-due`
+ *    and send on its own, which is not what one click on a copy button asks
+ *    for. The Active switch sits at the bottom of this same dialog, so turning
+ *    it on is one deliberate move away.
+ *  - A one-off whose moment has PASSED loses that moment. The API rejects a
+ *    `run_once_at` in the past (StoreEmailScheduleRequest), so carrying it over
+ *    would guarantee a 422 on save; clearing it asks the operator for the new
+ *    date instead of failing afterwards. A future moment is kept — two
+ *    campaigns at the same time for different audiences is a real thing to want.
+ */
+function openDuplicate(s: EmailSchedule): void {
+  const when = s.run_once_at ? new Date(s.run_once_at) : null
+  const stillAhead = when !== null && when.getTime() > Date.now()
+
+  Object.assign(form, formFrom(s), {
+    name: copyName(s.name ?? ''),
+    active: false,
+    run_once_at: stillAhead ? s.run_once_at : null,
+  })
+  runOnceAt.value = stillAhead ? when : null
+  void loadTags()
+  audienceGroup.value = groupOf(s.audience)
+  // A copy is a create: the source row is never written to.
+  editingId.value = null
+  duplicateOf.value = s.name?.trim() || s.site?.name || 'this schedule'
   fieldErrors.value = {}
   showDialog.value = true
 }
@@ -502,7 +582,14 @@ async function save(): Promise<void> {
   try {
     if (editingId.value === null) {
       await api.createSchedule(payload())
-      toast.add({ severity: 'success', summary: 'Created', detail: 'Schedule created.', life: 2500 })
+      toast.add({
+        severity: 'success',
+        summary: 'Created',
+        // A copy lands paused, and the toast says so — otherwise an operator
+        // who duplicated a daily campaign walks away expecting it to run.
+        detail: duplicateOf.value ? 'Copy created. It is paused until you switch it on.' : 'Schedule created.',
+        life: duplicateOf.value ? 4000 : 2500,
+      })
     } else {
       await api.updateSchedule(editingId.value, payload())
       toast.add({ severity: 'success', summary: 'Saved', detail: 'Schedule updated.', life: 2500 })
@@ -730,11 +817,15 @@ onMounted(async () => {
             <span class="text-gray-500">{{ formatDate(data.last_run_at) }}</span>
           </template>
         </Column>
-        <Column header="Actions" :style="{ width: '210px' }">
+        <Column header="Actions" :style="{ width: '250px' }">
           <template #body="{ data }: { data: EmailSchedule }">
             <Button icon="pi pi-users" text severity="info" size="small" v-tooltip.top="'Preview recipients'" @click="openPreview(data)" />
             <Button icon="pi pi-download" text severity="secondary" size="small" v-tooltip.top="'Export recipients (CSV)'" :loading="exportingId === data.id" @click="exportRecipients(data)" />
             <Button icon="pi pi-play" text severity="success" size="small" v-tooltip.top="'Run now'" :loading="runningId === data.id" @click="runNow(data)" />
+            <!-- Opens the form filled in from this row, as a new schedule and
+                 PAUSED. Nothing is written until the operator saves, which is
+                 why this is a plain button and not a confirmed action. -->
+            <Button icon="pi pi-copy" text severity="secondary" size="small" v-tooltip.top="'Duplicate'" @click="openDuplicate(data)" />
             <Button icon="pi pi-pencil" text severity="secondary" size="small" v-tooltip.top="'Edit'" @click="openEdit(data)" />
             <Button icon="pi pi-trash" text severity="danger" size="small" v-tooltip.top="'Delete'" @click="deleting = data" />
           </template>
@@ -805,8 +896,21 @@ onMounted(async () => {
     </Dialog>
 
     <!-- Create / edit dialog -->
-    <Dialog v-model:visible="showDialog" modal :header="editingId ? 'Edit schedule' : 'New schedule'" :style="{ width: '520px' }">
+    <Dialog
+      v-model:visible="showDialog"
+      modal
+      :header="editingId ? 'Edit schedule' : duplicateOf ? 'Duplicate schedule' : 'New schedule'"
+      :style="{ width: '520px' }"
+    >
       <div class="space-y-4">
+        <!-- Says which row this was copied from, and that it will not send
+             until switched on. The Active toggle is at the bottom of this same
+             dialog, so the operator never has to leave the form to do it. -->
+        <p v-if="duplicateOf" class="rounded-md bg-blue-50 px-2.5 py-2 text-xs text-blue-800">
+          A copy of <strong>{{ duplicateOf }}</strong>, saved as a new schedule — the original is untouched.
+          It starts <strong>Paused</strong>: switch Active on below when it is ready to send.
+        </p>
+
         <div>
           <label class="mb-1 block text-xs font-medium text-gray-600">Site</label>
           <Select v-model="form.site_id" :options="siteOptions" option-label="label" option-value="value" fluid placeholder="Select a site" />
@@ -1138,7 +1242,12 @@ onMounted(async () => {
 
       <template #footer>
         <Button label="Cancel" text @click="showDialog = false" />
-        <Button :label="editingId ? 'Save changes' : 'Create schedule'" icon="pi pi-check" :loading="saving" @click="save" />
+        <Button
+          :label="editingId ? 'Save changes' : duplicateOf ? 'Create copy' : 'Create schedule'"
+          icon="pi pi-check"
+          :loading="saving"
+          @click="save"
+        />
       </template>
     </Dialog>
 
