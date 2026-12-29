@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Select from 'primevue/select'
@@ -302,6 +302,68 @@ const audienceGroup = ref<AudienceGroup>('newsletters')
  * in one place is what stops a timezone drifting between them.
  */
 const runOnceAt = ref<Date | null>(null)
+
+/** Midnight of the day this is called on. */
+function startOfToday(): Date {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+
+  return d
+}
+
+/*
+ * THE FLOOR UNDER THE ONE-OFF PICKER IS MIDNIGHT, NOT THIS INSTANT.
+ *
+ * It was `new Date()`, and PrimeVue applies minDate to the TIME SPINNERS as
+ * well as to the calendar. With today selected and the floor at the current
+ * minute, the hour's down arrow was simply dead: every hour before now was
+ * unreachable, so a picker sitting on 29/12 at 22:44 could not be walked back
+ * to 09:00 and then moved on a day. The only way out was to pick tomorrow
+ * FIRST and set the time afterwards — which is not the order anyone reaches
+ * for, and it read as a broken control rather than as a rule.
+ *
+ * Midnight keeps the part that is actually a rule — a past DAY stays
+ * unselectable — and hands back the whole 24 hours of today. A time earlier
+ * than now is now reachable, and is caught where a mistake belongs: the
+ * warning under the field, and the server, which refuses a one-off whose
+ * moment has passed (StoreEmailScheduleRequest::withValidator). Nothing about
+ * what can be SAVED changed here; only what the control lets you reach.
+ *
+ * Recomputed each time the dialog opens, so a panel left open across midnight
+ * does not go on enforcing yesterday's floor.
+ */
+const runOnceMinDate = ref<Date>(startOfToday())
+
+watch(showDialog, (open) => {
+  if (open) runOnceMinDate.value = startOfToday()
+})
+
+/*
+ * Whether this save would MOVE a one-off onto a moment that has already gone
+ * by — which is the only thing the server refuses.
+ *
+ * The two halves matter separately. A date in the past is not on its own a
+ * problem: a campaign that went out last week still has one, and renaming it
+ * must not light up a warning about it. So this mirrors
+ * StoreEmailScheduleRequest::runOnceAtChanged() exactly — compared TO THE
+ * MINUTE, because the picker has no seconds and the dispatcher works in
+ * minutes — and stays quiet unless the picked minute differs from the stored
+ * one. On a create there is nothing stored, so every past pick is a move.
+ *
+ * Re-read only when the PICK changes, which is when it has to be right. It is
+ * deliberately not on a timer: a warning that appears under a field nobody
+ * touched is noise, and the server is what actually refuses, reading the
+ * clock at save time.
+ */
+const runOnceInPast = computed<boolean>(() => {
+  const picked = runOnceAt.value
+  if (picked === null || picked.getTime() > Date.now()) return false
+
+  const stored = form.run_once_at ? new Date(form.run_once_at).getTime() : null
+  if (stored === null || Number.isNaN(stored)) return true
+
+  return Math.floor(picked.getTime() / 60_000) !== Math.floor(stored / 60_000)
+})
 
 /** Local 'HH:MM' for the derived `time`, or null when nothing is picked. */
 function localTime(d: Date | null): string | null {
@@ -1161,7 +1223,7 @@ onMounted(async () => {
                 v-model="runOnceAt"
                 show-time
                 hour-format="24"
-                :min-date="new Date()"
+                :min-date="runOnceMinDate"
                 date-format="dd/mm/yy"
                 placeholder="Pick a date and time"
                 fluid
@@ -1169,6 +1231,11 @@ onMounted(async () => {
               <p class="mt-1 text-xs text-gray-400">
                 Runs once, at this moment, then never again. Your local time. A run lost to a
                 restart is still sent if it comes back within 15 minutes; after that, use Run now.
+              </p>
+              <p v-if="runOnceInPast" class="mt-1 text-xs text-amber-700">
+                That moment has already passed. Any hour of today can be picked, but a
+                one-off has to be set for a moment still to come — move it forward, or
+                saving will be refused.
               </p>
               <p v-if="err('run_once_at')" class="mt-1 text-xs text-red-600">{{ err('run_once_at') }}</p>
             </div>
