@@ -7,8 +7,15 @@ import type {
   VerificationPromotionSendStatus,
 } from '@shared/types/verificationPromotionEmail'
 
-// The global post-verification promotion. Note the absence of a site id in every
-// path: there is exactly one of these for all sites.
+// The post-verification promotion. Note the absence of a site id in every path:
+// this stream carries ONE brand for every recipient, whichever site they came
+// from, so there is no per-site variant.
+//
+// It held exactly ONE template until 2026-12-28 and is a LIST now, so a campaign
+// can be written per country and per free-spin type. The two singleton calls
+// below still work and address the DEFAULT campaign (the oldest) — the preview,
+// the test sender and the per-site override screens all want "a template"
+// rather than "the right template for this person".
 //
 // The backend returns the resource unwrapped (response()->json(new Resource(...)))
 // rather than in a `data` envelope, so these resolve to the object directly.
@@ -16,6 +23,78 @@ import type {
 export function getVerificationPromotion(): Promise<VerificationPromotionEmail> {
   return client
     .get<VerificationPromotionEmail>('/admin/verification-promotion')
+    .then((r) => r.data)
+}
+
+/** Every campaign, oldest first — the fallback one is first. */
+export function listVerificationPromotions(): Promise<VerificationPromotionEmail[]> {
+  return client
+    .get<{ data: VerificationPromotionEmail[] }>('/admin/verification-promotion/templates')
+    .then((r) => r.data.data)
+}
+
+export function getVerificationPromotionTemplate(id: number): Promise<VerificationPromotionEmail> {
+  return client
+    .get<VerificationPromotionEmail>(`/admin/verification-promotion/templates/${id}`)
+    .then((r) => r.data)
+}
+
+/** Creates a PAUSED campaign — `active` in the payload is ignored. */
+export function createVerificationPromotionTemplate(
+  payload: UpdateVerificationPromotionEmailPayload,
+): Promise<VerificationPromotionEmail> {
+  return client
+    .post<VerificationPromotionEmail>('/admin/verification-promotion/templates', payload)
+    .then((r) => r.data)
+}
+
+export function updateVerificationPromotionTemplate(
+  id: number,
+  payload: UpdateVerificationPromotionEmailPayload,
+): Promise<VerificationPromotionEmail> {
+  return client
+    .put<VerificationPromotionEmail>(`/admin/verification-promotion/templates/${id}`, payload)
+    .then((r) => r.data)
+}
+
+/**
+ * REJECTS WITH 409 on the last remaining campaign.
+ *
+ * Deleting it would not leave the feature empty — the next preview or test send
+ * would create a blank replacement and the operator's wording would be gone. The
+ * response body explains that; show `message` as a notice.
+ */
+export function deleteVerificationPromotionTemplate(
+  id: number,
+): Promise<{ deleted: boolean; message: string }> {
+  return client
+    .delete<{ deleted: boolean; message: string }>(`/admin/verification-promotion/templates/${id}`)
+    .then((r) => r.data)
+}
+
+/** Copies a campaign, paused, with its targeting. */
+export function duplicateVerificationPromotionTemplate(
+  id: number,
+): Promise<VerificationPromotionEmail> {
+  return client
+    .post<VerificationPromotionEmail>(`/admin/verification-promotion/templates/${id}/duplicate`)
+    .then((r) => r.data)
+}
+
+/** Switches a campaign on AND stamps its backfill line. */
+export function activateVerificationPromotionTemplate(
+  id: number,
+): Promise<VerificationPromotionEmail> {
+  return client
+    .post<VerificationPromotionEmail>(`/admin/verification-promotion/templates/${id}/activate`)
+    .then((r) => r.data)
+}
+
+export function pauseVerificationPromotionTemplate(
+  id: number,
+): Promise<VerificationPromotionEmail> {
+  return client
+    .post<VerificationPromotionEmail>(`/admin/verification-promotion/templates/${id}/pause`)
     .then((r) => r.data)
 }
 

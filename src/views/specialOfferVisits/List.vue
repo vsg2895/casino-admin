@@ -100,6 +100,40 @@ const siteOptions = computed(() =>
   sitesStore.sites.map((s) => ({ value: s.id, label: s.name })),
 )
 
+/**
+ * A percentage with ONE DECIMAL, always.
+ *
+ * The API already rounds to one place; this keeps the trailing `.0` so a row
+ * of tiles lines up and so "0.0%" reads as a measured zero rather than as a
+ * value that failed to load. It used to be an integer on both sides, which
+ * printed every real conversion on this screen — fractions of a percent — as a
+ * flat `0` beside a non-zero count.
+ */
+function percent(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(1) : '0.0'
+}
+
+/**
+ * How many countries the breakdown shows before the "show all" toggle.
+ *
+ * The API returns up to fifty. Twelve covers the shape of the traffic at a
+ * glance; the rest is one click away rather than a wall of rows above the
+ * filters.
+ */
+const COUNTRY_PREVIEW = 12
+
+const showAllCountries = ref(false)
+
+const visibleCountries = computed(() =>
+  showAllCountries.value
+    ? (stats.value?.top_countries ?? [])
+    : (stats.value?.top_countries ?? []).slice(0, COUNTRY_PREVIEW),
+)
+
+const hiddenCountryCount = computed(() =>
+  Math.max(0, (stats.value?.top_countries.length ?? 0) - COUNTRY_PREVIEW),
+)
+
 function isoDay(d: Date | null): string | undefined {
   if (!d) return undefined
   // Local calendar day, not UTC: an operator filtering "today" means their
@@ -242,35 +276,49 @@ onMounted(async () => {
     <!-- Stat tiles. Each number comes from /stats under the SAME filters as
          the table, so the tiles and the rows always describe one set. -->
     <div v-if="stats" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <!-- Each window shows VISITS big and DISTINCT ADDRESSES under it. The
-           two answer different questions — how much traffic, and how many
-           different people — and reading them apart is what the owner asked
-           for. They do not sum across windows: one address seen last month and
+      <!-- Each window shows VISITS big, with PAGE OPENS and DISTINCT ADDRESSES
+           under it. Three different questions: how many sessions, how many
+           times the pages were actually opened, and how many different people.
+           Opens is always the largest — a reload inside the 30-minute window
+           reuses the session instead of starting one — and it is the number
+           that was missing when this screen looked like it under-reported.
+           They do not sum across windows: one address seen last month and
            again today is counted in both. -->
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Today</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_today.toLocaleString() }}</p>
-        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_today ?? 0).toLocaleString() }} unique</p>
+        <p class="text-xs text-gray-400 tabular-nums">
+          <span v-if="stats.opens_today != null">{{ stats.opens_today.toLocaleString() }} opens · </span>{{ (stats.unique_ips_today ?? 0).toLocaleString() }} unique
+        </p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 7 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_7d.toLocaleString() }}</p>
-        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_7d ?? 0).toLocaleString() }} unique</p>
+        <p class="text-xs text-gray-400 tabular-nums">
+          <span v-if="stats.opens_7d != null">{{ stats.opens_7d.toLocaleString() }} opens · </span>{{ (stats.unique_ips_7d ?? 0).toLocaleString() }} unique
+        </p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 30 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_30d.toLocaleString() }}</p>
-        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_30d ?? 0).toLocaleString() }} unique</p>
+        <p class="text-xs text-gray-400 tabular-nums">
+          <span v-if="stats.opens_30d != null">{{ stats.opens_30d.toLocaleString() }} opens · </span>{{ (stats.unique_ips_30d ?? 0).toLocaleString() }} unique
+        </p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Total</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_total.toLocaleString() }}</p>
-        <p class="text-xs text-gray-400 tabular-nums">{{ (stats.unique_ips_total ?? stats.unique_ips).toLocaleString() }} unique</p>
+        <p class="text-xs text-gray-400 tabular-nums">
+          <span v-if="stats.opens_total != null">{{ stats.opens_total.toLocaleString() }} opens · </span>{{ (stats.unique_ips_total ?? stats.unique_ips).toLocaleString() }} unique
+        </p>
       </div>
+      <!-- The visitor's OWN address, not "any address this visit exposed" —
+           every visit also carries our Cloudflare hop and the site's server,
+           both hosting ranges, which is what made this read 95%. -->
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">VPN suspected</p>
         <p class="text-xl font-semibold tabular-nums">
-          {{ stats.vpn_percent }}%
+          {{ percent(stats.vpn_percent) }}%
           <span class="text-sm font-normal text-gray-500">({{ stats.vpn_suspected.toLocaleString() }})</span>
         </p>
       </div>
@@ -300,18 +348,78 @@ onMounted(async () => {
       <div class="rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Clicked / opened</p>
         <p class="text-xl font-semibold tabular-nums">
-          {{ stats.click_rate_percent ?? 0 }}%
+          {{ percent(stats.click_rate_percent ?? 0) }}%
           <span class="text-sm font-normal text-gray-500">({{ (stats.clicked_visits ?? 0).toLocaleString() }})</span>
         </p>
       </div>
     </div>
 
-    <div v-if="stats && stats.top_countries.length" class="flex flex-wrap items-center gap-2 text-sm">
-      <span class="text-gray-500">Top countries:</span>
-      <span v-for="c in stats.top_countries" :key="c.country_code" class="rounded bg-gray-100 px-2 py-0.5">
-        {{ countryFlag(c.country_code) }} {{ countryName(c.country_code) }}
-        <span class="text-gray-500">{{ c.visits.toLocaleString() }}</span>
-      </span>
+    <!-- WHO OPENED THESE PAGES, BY COUNTRY.
+         One country per visit — the country of its own address (`primary_ip`),
+         never every address the visit exposed. Counted the old way a single
+         visit landed in each country its proxy chain touched, the columns
+         summed to far more than the visit total, and the top entry was our own
+         hosting rather than an audience.
+         People is the figure that was asked for, so the table is ordered by it
+         and it is the emphasised column. -->
+    <div
+      v-if="stats && (stats.top_countries.length || (stats.countries_unresolved?.visits ?? 0) > 0)"
+      class="overflow-hidden rounded-lg border border-gray-200 bg-white"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-3 py-2">
+        <p class="text-xs font-medium text-gray-700">
+          Visitors by country
+          <span class="font-normal text-gray-400">· where each visit's own address resolves</span>
+        </p>
+        <button
+          v-if="hiddenCountryCount > 0 || showAllCountries"
+          type="button"
+          class="text-xs font-medium text-blue-600 hover:underline"
+          @click="showAllCountries = !showAllCountries"
+        >
+          {{ showAllCountries ? 'Show top ' + COUNTRY_PREVIEW : 'Show all ' + stats.top_countries.length }}
+        </button>
+      </div>
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 text-xs text-gray-500">
+          <tr>
+            <th class="px-3 py-1.5 text-left font-medium">Country</th>
+            <th class="px-3 py-1.5 text-right font-medium">People</th>
+            <th class="px-3 py-1.5 text-right font-medium">Visits</th>
+            <th class="px-3 py-1.5 text-right font-medium">Opens</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in visibleCountries" :key="c.country_code" class="border-t border-gray-100">
+            <td class="px-3 py-1.5">
+              {{ countryFlag(c.country_code) }} {{ countryName(c.country_code, c.country) }}
+            </td>
+            <td class="px-3 py-1.5 text-right font-semibold tabular-nums">
+              {{ (c.visitors ?? 0).toLocaleString() }}
+            </td>
+            <td class="px-3 py-1.5 text-right tabular-nums text-gray-500">{{ c.visits.toLocaleString() }}</td>
+            <td class="px-3 py-1.5 text-right tabular-nums text-gray-500">
+              {{ (c.opens ?? c.visits).toLocaleString() }}
+            </td>
+          </tr>
+          <!-- Shown rather than dropped, so the column can be reconciled
+               against the visit total: geography is resolved by a queued job
+               against a paid provider, and a visit recorded minutes ago or one
+               that arrived while the quota was spent has no country yet. -->
+          <tr v-if="(stats.countries_unresolved?.visits ?? 0) > 0" class="border-t border-gray-100 bg-gray-50">
+            <td class="px-3 py-1.5 text-gray-500">No country resolved yet</td>
+            <td class="px-3 py-1.5 text-right font-semibold tabular-nums text-gray-500">
+              {{ (stats.countries_unresolved?.visitors ?? 0).toLocaleString() }}
+            </td>
+            <td class="px-3 py-1.5 text-right tabular-nums text-gray-500">
+              {{ (stats.countries_unresolved?.visits ?? 0).toLocaleString() }}
+            </td>
+            <td class="px-3 py-1.5 text-right tabular-nums text-gray-500">
+              {{ (stats.countries_unresolved?.opens ?? 0).toLocaleString() }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <!-- Filters -->

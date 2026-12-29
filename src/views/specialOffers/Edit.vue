@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import * as bonusApi from '@/api/bonusCategories'
+import * as freeSpinsApi from '@/api/freeSpinsTypes'
 import type { BonusCategory } from '@shared/types/bonusCategory'
+import type { FreeSpinsType } from '@shared/types/freeSpinsType'
 import { reactive, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
@@ -15,6 +17,7 @@ import { useCasinosStore } from '@/stores/casinosStore'
 import type { ErrorResponse } from '@shared/types/api'
 
 const bonusCategories = ref<BonusCategory[]>([])
+const freeSpinsTypes = ref<FreeSpinsType[]>([])
 
 const route = useRoute()
 const router = useRouter()
@@ -45,6 +48,7 @@ const form = reactive<SpecialOfferFormModel>({
   bonus_code: null, expires_at: null, terms_url: null, noindex: false,
   meta_title: null, meta_description: null,
   affiliate_url: null, description: null, rating: 0, sort_order: 0, active: true,
+  is_free_spin_offer: false, free_spins_type_id: null,
 })
 
 onMounted(async () => {
@@ -57,11 +61,18 @@ onMounted(async () => {
   // it survived a failure of either of the other two; assigning it after the
   // `Promise.all` would have emptied it whenever an unrelated request failed,
   // because a rejected `Promise.all` never reaches the line after it.
-  const [, , { data: offer }] = await Promise.all([
+  const [, , , { data: offer }] = await Promise.all([
     bonusApi
       .listBonusCategories()
       .then((rows) => { bonusCategories.value = rows })
       .catch(() => { bonusCategories.value = [] }),
+    // Assigned inside its own leg for the same reason the bonus types are: a
+    // rejected Promise.all never reaches the line after it, so a failure of an
+    // unrelated request would empty this list.
+    freeSpinsApi
+      .listFreeSpinsTypes()
+      .then((rows) => { freeSpinsTypes.value = rows })
+      .catch(() => { freeSpinsTypes.value = [] }),
     casinosStore.fetchCasinos({ per_page: 100 }),
     offersApi.getSpecialOffer(offerId),
   ])
@@ -91,6 +102,17 @@ onMounted(async () => {
     meta_title: offer.meta_title ?? null,
     meta_description: offer.meta_description ?? null,
     description: offer.description, rating: offer.rating, sort_order: offer.sort_order, active: offer.active,
+    /*
+     * Hydrated like every other field — see the note above: save() spreads the
+     * whole form, so a field left out is posted as empty and would silently
+     * clear the pair on the first unrelated edit.
+     *
+     * The API sends these only on an admin payload (they are gated on the
+     * loaded relation), so the `??` fallbacks are what a public-shaped response
+     * would leave — and false/null is the correct reading of "no free spins".
+     */
+    is_free_spin_offer: offer.is_free_spin_offer ?? false,
+    free_spins_type_id: offer.free_spins_type_id ?? null,
   })
   loaded.value = true
 })
@@ -132,7 +154,7 @@ async function save(): Promise<void> {
     <SiteContentPanel v-model:site="contentSite" entity="offer" :entity-id="offerId" />
 
     <div v-if="contentSite === null" class="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
-      <SpecialOfferFormFields :form="form" :casinos="casinosStore.casinos" :bonus-categories="bonusCategories" :errors="errors" show-slug />
+      <SpecialOfferFormFields :form="form" :casinos="casinosStore.casinos" :bonus-categories="bonusCategories" :free-spins-types="freeSpinsTypes" :errors="errors" show-slug />
     </div>
   </div>
 </template>

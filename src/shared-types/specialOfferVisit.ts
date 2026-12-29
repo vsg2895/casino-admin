@@ -172,6 +172,22 @@ export interface SpecialOfferVisitStats {
   visits_7d: number
   visits_30d: number
   visits_total: number
+  /**
+   * PAGE OPENS, which is not the visit count above it.
+   *
+   * A second hit on the same offer from the same address within thirty minutes
+   * reuses the existing row and increments `open_count`, so a visit row is a
+   * SESSION and every reload, back-button return and second look inside that
+   * window was invisible on this screen. `opens_*` is `SUM(open_count)` and is
+   * always >= the matching `visits_*`.
+   *
+   * Optional, because a build of this SPA may be newer than the API it talks
+   * to during a deploy.
+   */
+  opens_today?: number
+  opens_7d?: number
+  opens_30d?: number
+  opens_total?: number
   /** All-time distinct PRIMARY addresses. Kept for builds older than the per-window tiles. */
   unique_ips: number
   /**
@@ -204,12 +220,53 @@ export interface SpecialOfferVisitStats {
   claim_clicks_total: number
   /** Visits with at least one press. The numerator of the conversion rate. */
   clicked_visits: number
-  /** `clicked_visits` over `visits_total`, as an integer percent. */
+  /**
+   * `clicked_visits` over `visits_total`, to ONE DECIMAL.
+   *
+   * A real conversion here is a fraction of a percent, and an integer percent
+   * printed every one of them as a flat `0` beside a non-zero count — which
+   * reads as a broken tile rather than as a small number.
+   */
   click_rate_percent: number
   vpn_suspected: number
-  /** Integer percent of the FILTERED set, not of all time. */
+  /**
+   * Percent of the FILTERED set, not of all time, to one decimal.
+   *
+   * It counts visits whose OWN address — `primary_ip`, the one the site's
+   * server states about the browser — is flagged by the IP intelligence
+   * provider. It used to count a visit if ANY address on it was flagged, and
+   * every visit carries our own infrastructure's addresses (the transport peer
+   * is Cloudflare or the load balancer), so the figure described our servers
+   * and sat at 95%.
+   */
   vpn_percent: number
-  top_countries: Array<{ country_code: string; visits: number }>
+  /**
+   * HOW MANY PEOPLE PER COUNTRY, ordered by people.
+   *
+   * One country per visit — the country of its `primary_ip`. It used to be
+   * built from every address a visit exposed, so a single visit was counted
+   * once in each country its proxy chain touched and the breakdown summed to
+   * far more than the visit total, with the hosting country at the top.
+   *
+   *   visitors  distinct addresses — the people figure;
+   *   visits    sessions;
+   *   opens     page opens, always the largest of the three.
+   */
+  top_countries: Array<{
+    country_code: string
+    country?: string | null
+    visitors?: number
+    visits: number
+    opens?: number
+  }>
+  /**
+   * Visits whose country could not be established — no geo lookup yet, an
+   * exhausted provider quota, or no address at all.
+   *
+   * Published so the country figures can be reconciled against the total
+   * instead of silently falling short of it.
+   */
+  countries_unresolved?: { visitors: number; visits: number; opens: number }
 }
 
 export interface SpecialOfferVisitFilters {

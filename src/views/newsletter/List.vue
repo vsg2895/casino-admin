@@ -737,6 +737,57 @@ onMounted(async () => {
             </template>
           </Column>
 
+          <!--
+            WHERE ON THE SITE they subscribed, and what that page promised.
+
+            One column, not three: the three facts are one story — "subscribed
+            from the 100-spins offer page" — and splitting them across the table
+            would put a path, an offer title and a type name in three places a
+            reader has to assemble by eye. The path is the quiet line underneath
+            because it is context; the offer and the spins are what decides which
+            promotion this person receives.
+
+            The free-spin pair is a SNAPSHOT: editing that offer afterwards does
+            not change it, so this cell and an export taken a year apart agree.
+            The offer TITLE disappears if the offer is deleted while the spins
+            stay — the reference is nullOnDelete and the promise is not.
+
+            A dash is the ordinary case, not a gap: an old cached page, a client
+            with JavaScript off, or any subscription from a page that was not an
+            offer's.
+          -->
+          <Column header="Signed up from" :style="{ width: '220px' }">
+            <template #body="{ data }: { data: Newsletter }">
+              <template v-if="data.source_path || data.special_offer_id">
+                <span v-if="data.special_offer_title" class="block text-gray-900">
+                  {{ data.special_offer_title }}
+                </span>
+                <span
+                  v-else-if="data.special_offer_id"
+                  class="block italic text-gray-400"
+                  v-tooltip.top="'That offer has since been deleted — what it promised is still on file'"
+                >
+                  deleted offer
+                </span>
+                <span
+                  v-if="data.signup_free_spins_type"
+                  class="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800"
+                  v-tooltip.top="'Recorded at signup. Later edits to the offer do not change it.'"
+                >
+                  {{ data.signup_free_spins_type }}
+                </span>
+                <span
+                  v-if="data.source_path"
+                  class="block truncate font-mono text-[11px] text-gray-400"
+                  :title="data.source_path"
+                >
+                  {{ data.source_path }}
+                </span>
+              </template>
+              <span v-else class="text-gray-300" v-tooltip.top="'The page was not reported'">—</span>
+            </template>
+          </Column>
+
           <!-- WHAT they signed up from, immediately beside WHERE.
                The two belong together: a Polish flag on a headless browser in
                a datacentre and a Polish flag on somebody's phone are the same

@@ -343,6 +343,21 @@ export interface ForumMemberRow {
   registration_country_code: string | null
   /** The country's NAME, which only the paid lookup supplies. */
   registration_country: string | null
+  /**
+   * The country the member CHOSE on the registration form, and its English
+   * name derived from that code.
+   *
+   * Beside `registration_country_code` above, never folded into it: that one is
+   * a MEASUREMENT (a geo provider placed their address), this one is a CLAIM
+   * (the member said so). The interesting row is the one where they disagree —
+   * an address in Frankfurt and a member who says Austria is either a traveller
+   * or a VPN — and collapsing the two loses both readings.
+   *
+   * Null is the normal case: the field is optional on the form, and every
+   * member who registered before it existed has none.
+   */
+  declared_country_code: string | null
+  declared_country: string | null
   registration_region: string | null
   registration_city: string | null
   /**

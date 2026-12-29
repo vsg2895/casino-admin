@@ -30,6 +30,7 @@ import type { ForumMemberExportFormat } from '@/api/forum'
 import RecordCount from '@/components/RecordCount.vue'
 import { handPageWindow, pagerMeta, type PageWindow } from '@/utils/pagination'
 import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '@/utils/signupOrigin'
+import { countryFlag } from '@/utils/country'
 import DeviceCell from '@/components/DeviceCell.vue'
 import type {
   ForumMemberRole,
@@ -424,6 +425,39 @@ onMounted(() => void load())
             </span>
           </template>
           <span v-else class="text-sm text-gray-400">unknown</span>
+        </template>
+      </Column>
+
+      <!--
+        THE COUNTRY THEY CHOSE, beside the one above that was MEASURED.
+
+        Two cells, never one. The column before this is filled by a geo lookup
+        from the registration address, and this one by the member answering a
+        form. Folding the claim into the observation would make it identical to
+        a lookup that happened to return Austria, and the row worth noticing —
+        Frankfurt address, Austria chosen, i.e. a traveller or a VPN —
+        would disappear into it.
+
+        It carries NO origin note and is never greyed: unlike the address, there
+        is nothing ambiguous about who said it. The flag keeps its own colour
+        for the same reason it does next door.
+
+        A dash is the common case and is not a gap: the field is optional on the
+        registration form, and every member who registered before it existed has
+        nothing here. Same pale grey the Country column uses for "nothing
+        recorded", so a reader scanning down sees an absence, not an error.
+      -->
+      <Column header="Declared" style="width:11rem">
+        <template #body="{ data }: { data: ForumMemberRow }">
+          <template v-if="data.declared_country">
+            <span v-tooltip.top="'Chosen by the member on the registration form'">
+              <span v-if="countryFlag(data.declared_country_code)" class="mr-1">
+                {{ countryFlag(data.declared_country_code) }}
+              </span>
+              <span class="text-sm text-gray-900">{{ data.declared_country }}</span>
+            </span>
+          </template>
+          <span v-else class="text-sm text-gray-300" v-tooltip.top="'Not stated — the field is optional'">—</span>
         </template>
       </Column>
 

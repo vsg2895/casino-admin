@@ -39,6 +39,34 @@ export interface Newsletter {
   declared_country_code: string | null
   /** That code's English name, derived on the server so a rename reaches every row at once. */
   declared_country: string | null
+  /**
+   * WHERE ON THE SITE they subscribed, and what that page promised.
+   *
+   * `source_path` is whatever page the form was on, on every row the client
+   * told us about. The other three are a SNAPSHOT of the special offer that
+   * page was for, taken at signup and never refreshed — editing the offer
+   * afterwards does not change them, because what somebody was offered when
+   * they handed over their address is a historical fact.
+   *
+   * `special_offer_id` can be null while the snapshot survives: the foreign key
+   * is nullOnDelete, so a deleted offer loses its reference and keeps its
+   * promise. The TITLE is present only on the admin listing, which eager-loads
+   * it.
+   *
+   * `signup_free_spins_type_id` is what the whole targeting chain compares — a
+   * promotion template aimed at that type is the one this subscriber receives.
+   * It is non-null only while `signup_is_free_spin_offer` is true; the API
+   * writes both halves together or neither.
+   *
+   * All null / false is the ordinary case: an old cached page, a client with
+   * JavaScript off, or a subscription from any page that was not an offer's.
+   */
+  source_path: string | null
+  special_offer_id: number | null
+  special_offer_title?: string | null
+  signup_is_free_spin_offer: boolean
+  signup_free_spins_type_id: number | null
+  signup_free_spins_type?: string | null
   region: string | null
   city: string | null
   /**

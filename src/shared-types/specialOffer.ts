@@ -86,6 +86,24 @@ export interface SpecialOffer {
    * on the DETAIL endpoint only — see `SpecialOfferPageCopy`.
    */
   page_copy?: SpecialOfferPageCopy
+  /**
+   * FREE SPINS — present on ADMIN responses only, and nothing public renders it.
+   *
+   * These decide which promotion template somebody who subscribes from this
+   * offer's page receives. The API attaches them only when it has eager-loaded
+   * the type relation, which only the admin controller does, so a public payload
+   * carries neither key and is byte-identical to what it was before the feature
+   * existed. Optional here for exactly that reason.
+   *
+   * The pair is only meaningful while `bonus_category_slug` is `special-offers`:
+   * the admin hides it elsewhere and the API clears it. `is_free_spin_offer`
+   * true always comes with a non-null `free_spins_type_id` — the API refuses to
+   * store one without the other.
+   */
+  is_free_spin_offer?: boolean
+  free_spins_type_id?: number | null
+  /** The type's NAME, so a list can print it without loading the type table. */
+  free_spins_type?: string | null
 }
 
 /**

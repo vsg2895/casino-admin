@@ -13,6 +13,7 @@
  *    delay and the sending key are meaningless without the template they drive.
  */
 import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -24,6 +25,7 @@ import SiteOverrides from '@/components/verificationPromotion/SiteOverrides.vue'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import ImageUrlField from '@/components/forms/ImageUrlField.vue'
+import PromotionTargetingPanel from '@/components/promotions/PromotionTargetingPanel.vue'
 import { useToast } from 'primevue/usetoast'
 import OptionalBlockLabel from '@/components/forms/OptionalBlockLabel.vue'
 import axios from 'axios'
@@ -191,6 +193,23 @@ function emptyForm(): UpdateVerificationPromotionEmailPayload {
     provider: 'sendgrid_env',
     sendgrid_key_id: null,
     mailgun_key_id: null,
+
+    /*
+     * THE LIST AND ITS TARGETING.
+     *
+     * This section held one template until 2026-12-28; these are what a list
+     * needs. The defaults match the API's own: a campaign that states no
+     * targeting is the DEFAULT-country one, which is what every campaign was
+     * before targeting existed — and `include_existing` is false, so switching
+     * a new campaign on cannot mail the historical list.
+     */
+    name: '',
+    include_existing: false,
+    default_country: true,
+    country_ids: [],
+    for_free_spin_offer: false,
+    all_free_spins_types: false,
+    free_spins_type_id: null,
   }
 }
 
@@ -256,10 +275,28 @@ function setKeyId(value: number | null): void {
 
 onMounted(async () => {
   try {
-    const tpl = await api.getVerificationPromotion()
+    /*
+     * A CREATE still loads a template — the default one — and keeps everything
+     * but its identity. That is deliberate: a new campaign that started from a
+     * blank form would mean rebuilding forty message and colour fields by hand,
+     * and the whole point of several campaigns is that they differ in TARGETING
+     * and are identical in everything else.
+     */
+    const tpl = templateId.value === null
+      ? await api.getVerificationPromotion()
+      : await api.getVerificationPromotionTemplate(templateId.value)
+
     Object.assign(form, toPayload(tpl))
+
+    if (isNew.value) {
+      // Its own name, paused, and no inherited backfill line.
+      form.name = ''
+      form.active = false
+    }
+
     fromDomain.value = tpl.from_domain
     maxDelay.value = tpl.max_delay_minutes
+    overlapsWith.value = tpl.overlaps_with ?? null
     introMin.value = tpl.intro_text_min_size ?? introMin.value
     introMax.value = tpl.intro_text_max_size ?? introMax.value
     buttonMin.value = tpl.button_text_min_size ?? buttonMin.value
@@ -362,6 +399,17 @@ function toPayload(t: VerificationPromotionEmail): UpdateVerificationPromotionEm
     provider: t.provider,
     sendgrid_key_id: t.sendgrid_key_id,
     mailgun_key_id: t.mailgun_key_id,
+
+    // Every field in this payload is posted on save, so one left out here is
+    // posted EMPTY — the same trap the offer editor documents. `country_ids`
+    // comes from the loaded relation and is `[]` on a default campaign.
+    name: t.name ?? '',
+    include_existing: t.include_existing ?? false,
+    default_country: t.default_country ?? true,
+    country_ids: t.country_ids ?? [],
+    for_free_spin_offer: t.for_free_spin_offer ?? false,
+    all_free_spins_types: t.all_free_spins_types ?? false,
+    free_spins_type_id: t.free_spins_type_id ?? null,
   }
 }
 
@@ -451,9 +499,34 @@ async function save(): Promise<void> {
   fieldErrors.value = {}
   saving.value = true
   try {
-    const saved = await api.updateVerificationPromotion(toPayloadForApi())
+    const payload = toPayloadForApi()
+
+    const saved = isNew.value
+      ? await api.createVerificationPromotionTemplate(payload)
+      : templateId.value === null
+        // No id: the legacy route, which edits the default campaign through the
+        // endpoint that has always served it.
+        ? await api.updateVerificationPromotion(payload)
+        : await api.updateVerificationPromotionTemplate(templateId.value, payload)
+
     Object.assign(form, toPayload(saved))
-    toast.add({ severity: 'success', summary: 'Saved', detail: 'Promotion after verification updated.', life: 3000 })
+    overlapsWith.value = saved.overlaps_with ?? null
+
+    toast.add({
+      severity: 'success',
+      summary: 'Saved',
+      detail: isNew.value ? `“${saved.name}” created, paused.` : 'Campaign updated.',
+      life: 3000,
+    })
+
+    // A create has to leave the create route, or saving again would make a
+    // second campaign rather than editing the first.
+    if (isNew.value) {
+      await router.replace({ name: 'promotion-after-verification-edit', params: { id: saved.id } })
+
+      return
+    }
+
     await refreshPreview()
   } catch (e: unknown) {
     if (axios.isAxiosError(e) && e.response?.status === 422) {
@@ -494,6 +567,37 @@ async function sendTest(): Promise<void> {
     testSending.value = false
   }
 }
+
+/*
+ * THREE MODES, one component.
+ *
+ * This screen was a single form over a single template until 2026-12-28. It is
+ * now the editor for a LIST, and it has to serve:
+ *
+ *   /promotion-after-verification/create   a new campaign
+ *   /promotion-after-verification/:id      one campaign
+ *   (no id at all)                         the DEFAULT campaign — what the
+ *                                          singleton endpoints answer, and what
+ *                                          any bookmark or old link still hits
+ *
+ * The third is why the singleton calls are kept rather than replaced: an
+ * operator's bookmark must not 404, and the preview, the test sender and the
+ * per-site override panels on this page all speak to endpoints that have no id.
+ */
+const route = useRoute()
+
+/** The campaign being edited, or null on a create / the default-row route. */
+const templateId = computed<number | null>(() => {
+  const raw = route.params.id
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+
+  return Number.isFinite(id) && id > 0 ? id : null
+})
+
+const isNew = computed(() => route.name === 'promotion-after-verification-create')
+
+/** Another live campaign aimed at exactly the same people, by name. */
+const overlapsWith = ref<string | null>(null)
 
 function err(field: string): string | undefined {
   return fieldErrors.value[field]
@@ -565,6 +669,14 @@ function err(field: string): string | undefined {
               turning this on cannot mail your existing list.
             </p>
             <p v-if="err('delay_minutes')" class="mt-1 text-xs text-red-600">{{ err('delay_minutes') }}</p>
+          </div>
+
+          <!-- WHO this campaign is for. The same panel the bonus-template
+               editor renders, because one selector picks between the two
+               sections' campaigns and they must offer the same choices in the
+               same words. -->
+          <div class="mb-4">
+            <PromotionTargetingPanel :form="form" :errors="fieldErrors" :overlaps-with="overlapsWith" />
           </div>
 
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

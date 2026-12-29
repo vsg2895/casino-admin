@@ -1,3 +1,5 @@
+import type { PromotionTargeting, PromotionTargetingPayload } from './promotionTargeting'
+
 // ── Bonus Template Builder ──────────────────────────────────────────────────
 //
 // A campaign: one bonus, one brand, one audience, one delay. The scheduler
@@ -17,6 +19,17 @@
 // subscribers under Winpalack's name. That is the point of it.
 
 /** Which lists a campaign draws from. */
+/**
+ * Which list a campaign reaches.
+ *
+ * `both` is RETIRED — removed from the editor on 2026-12-28, because a template
+ * now carries countries and a free-spin type and the two lists answer those
+ * from different columns. It stays in the union because campaigns already saved
+ * with it keep working and keep the value: the API grandfathers it on edit, so
+ * a response can still carry it and a form still has to render it.
+ *
+ * A NEW campaign targets one list; somebody who wants both duplicates it.
+ */
 export type BonusTemplateAudience = 'newsletter' | 'users' | 'both'
 
 /** Whether the campaign spans the network or a chosen set of sites. */
@@ -352,7 +365,7 @@ export interface BonusTemplateInherited {
   colors: Record<keyof BonusTemplateColors, string>
 }
 
-export interface BonusTemplate extends BonusTemplateMessage {
+export interface BonusTemplate extends BonusTemplateMessage, PromotionTargeting {
   id: number
   name: string
 
@@ -432,7 +445,7 @@ export interface BonusTemplate extends BonusTemplateMessage {
  * refuses an incomplete campaign and stamps `activated_at`. A boolean on this
  * form would be a way around both.
  */
-export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage> {
+export interface UpsertBonusTemplatePayload extends Partial<BonusTemplateMessage>, PromotionTargetingPayload {
   name?: string
   layout?: BonusTemplateLayout
   site_id?: number

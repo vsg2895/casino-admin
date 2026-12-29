@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import * as bonusApi from '@/api/bonusCategories'
+import * as freeSpinsApi from '@/api/freeSpinsTypes'
 import type { BonusCategory } from '@shared/types/bonusCategory'
+import type { FreeSpinsType } from '@shared/types/freeSpinsType'
 import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
@@ -14,6 +16,7 @@ import { useCasinosStore } from '@/stores/casinosStore'
 import type { ErrorResponse } from '@shared/types/api'
 
 const bonusCategories = ref<BonusCategory[]>([])
+const freeSpinsTypes = ref<FreeSpinsType[]>([])
 
 const router = useRouter()
 const toast = useToast()
@@ -36,6 +39,10 @@ const form = reactive<SpecialOfferFormModel>({
   rating: 0,
   sort_order: 0,
   active: true,
+  // Only meaningful in the Special Offers category; the form hides the pair
+  // everywhere else and the API clears it. A new offer starts unticked.
+  is_free_spin_offer: false,
+  free_spins_type_id: null,
 })
 
 const loading = ref(false)
@@ -67,7 +74,13 @@ async function create(): Promise<void> {
 }
 
 onMounted(async () => {
-  bonusCategories.value = await bonusApi.listBonusCategories().catch(() => [])
+  // Two independent reads, neither needed by the other. Each falls back to an
+  // empty list rather than failing the screen: without the types the free-spin
+  // section says where to add one, which beats a blank form.
+  ;[bonusCategories.value, freeSpinsTypes.value] = await Promise.all([
+    bonusApi.listBonusCategories().catch(() => []),
+    freeSpinsApi.listFreeSpinsTypes().catch(() => []),
+  ])
 })
 </script>
 
@@ -82,7 +95,7 @@ onMounted(async () => {
     <div v-if="formError" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{{ formError }}</div>
 
     <div class="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
-      <SpecialOfferFormFields :form="form" :casinos="casinosStore.casinos" :bonus-categories="bonusCategories" :errors="errors" />
+      <SpecialOfferFormFields :form="form" :casinos="casinosStore.casinos" :bonus-categories="bonusCategories" :free-spins-types="freeSpinsTypes" :errors="errors" />
     </div>
   </div>
 </template>

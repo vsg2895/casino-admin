@@ -58,6 +58,7 @@ import type {
   BonusTemplateScope,
   UpsertBonusTemplatePayload,
 } from '@shared/types/bonusTemplate'
+import PromotionTargetingPanel from '@/components/promotions/PromotionTargetingPanel.vue'
 import type { ErrorResponse } from '@shared/types/api'
 
 const route = useRoute()
@@ -229,6 +230,19 @@ const form = reactive<{
   recipient_site_ids: number[]
   delay_days: number
   include_existing: boolean
+
+  /**
+   * WHO this campaign is for — the shared targeting, rendered by
+   * PromotionTargetingPanel and identical in the post-verification editor.
+   *
+   * Two exclusive pairs, enforced by the API: Default country XOR a country
+   * list, and one free spins type XOR all of them.
+   */
+  default_country: boolean
+  country_ids: number[]
+  for_free_spin_offer: boolean
+  all_free_spins_types: boolean
+  free_spins_type_id: number | null
 }>({
   name: '',
   layout: 'single',
@@ -281,6 +295,15 @@ const form = reactive<{
   recipient_site_ids: [],
   delay_days: 3,
   include_existing: false,
+
+  // WHO this campaign is for. The defaults match the API's own column
+  // defaults: a campaign that states no targeting is the Default-country one,
+  // which is what every campaign was before targeting existed.
+  default_country: true,
+  country_ids: [],
+  for_free_spin_offer: false,
+  all_free_spins_types: false,
+  free_spins_type_id: null,
 })
 
 /** Empty is "no block", and the API wants that as null rather than "". */
@@ -578,10 +601,24 @@ function rowCasinoLink(row: BonusTemplateRow): string {
   return casinos.value.find((c) => c.id === row.casino_id)?.affiliate_url ?? ''
 }
 
+/*
+ * ONE LIST PER CAMPAIGN.
+ *
+ * "Both" was removed on 2026-12-28 at the owner's instruction: a template now
+ * carries COUNTRIES and a free-spin type, and the two lists answer those
+ * questions from different columns — so one template covering both had to be a
+ * compromise between them. Somebody who wants both makes two templates, which
+ * the Duplicate action on the list screen makes a two-click job.
+ *
+ * A campaign ALREADY saved as "Both" keeps working and keeps that value; the
+ * API grandfathers it so editing one is never refused over a field nobody
+ * touched. It just cannot be chosen again — which is why the dropdown may show
+ * a value that is not in this list, and why the hint below falls back to a
+ * sentence of its own.
+ */
 const audienceOptions: { label: string; value: BonusTemplateAudience; hint: string }[] = [
   { label: 'Newsletter subscribers', value: 'newsletter', hint: 'People who confirmed a newsletter signup.' },
   { label: 'Registered members', value: 'users', hint: 'Forum accounts with a verified email address.' },
-  { label: 'Both', value: 'both', hint: 'Someone who is both still receives it only once.' },
 ]
 
 const scopeOptions: { label: string; value: BonusTemplateScope }[] = [
@@ -765,6 +802,9 @@ onMounted(async () => {
 async function load(id: number): Promise<void> {
   const t = await api.getBonusTemplate(id)
   stored.value = t
+  // Read off the loaded campaign, not recomputed here — the API knows the whole
+  // section, and a client-side guess goes stale the moment somebody else saves.
+  overlapsWith.value = t.overlaps_with ?? null
   Object.assign(form, {
     name: t.name,
     layout: t.layout ?? 'single',
@@ -829,6 +869,13 @@ async function load(id: number): Promise<void> {
     hidden_blocks: [...(t.hidden_blocks ?? [])],
 
     audience: t.audience,
+    // Every field in `form` is posted on save, so one left out here is posted
+    // EMPTY — the trap this file already documents for the message blocks.
+    default_country: t.default_country ?? true,
+    country_ids: [...(t.country_ids ?? [])],
+    for_free_spin_offer: t.for_free_spin_offer ?? false,
+    all_free_spins_types: t.all_free_spins_types ?? false,
+    free_spins_type_id: t.free_spins_type_id ?? null,
     recipient_scope: t.recipient_scope,
     // Fresh array: the form must never share a reference with the loaded
     // resource, or re-selecting a site would not trip the preview watcher.
@@ -923,6 +970,18 @@ function toPayload(): UpsertBonusTemplatePayload {
     recipient_scope: form.recipient_scope,
     delay_days: form.delay_days,
     include_existing: form.include_existing,
+
+    default_country: form.default_country,
+    for_free_spin_offer: form.for_free_spin_offer,
+    all_free_spins_types: form.all_free_spins_types,
+    free_spins_type_id: form.free_spins_type_id,
+  }
+
+  // Only when the campaign is country-targeted. Sending a list alongside
+  // Default country is refused by the API — and rightly: it is incoherent on
+  // its face rather than merely under-specified.
+  if (! form.default_country) {
+    payload.country_ids = [...form.country_ids]
   }
 
   // Only under `selected_sites`. Sending it alongside `all_sites` would be
@@ -1142,6 +1201,15 @@ async function sendTest(): Promise<void> {
   }
 }
 
+/**
+ * Another live campaign aimed at exactly the same people, by name.
+ *
+ * Read off the loaded campaign rather than recomputed here: the API is what
+ * knows the whole section, and a client-side guess would be wrong the moment
+ * somebody else saved a campaign in another tab.
+ */
+const overlapsWith = ref<string | null>(null)
+
 function err(field: string): string | undefined {
   return fieldErrors.value[field]
 }
@@ -1297,7 +1365,10 @@ function err(field: string): string | undefined {
                 fluid
               />
               <p class="mt-1 text-xs text-gray-400">
-                {{ audienceOptions.find((o) => o.value === form.audience)?.hint }}
+                {{
+                  audienceOptions.find((o) => o.value === form.audience)?.hint
+                    ?? 'This campaign was set up to reach both lists. That choice is no longer offered — it keeps working, but a new campaign targets one list.'
+                }}
               </p>
               <p v-if="err('audience')" class="mt-1 text-xs text-red-600">{{ err('audience') }}</p>
             </div>
@@ -1347,6 +1418,12 @@ function err(field: string): string | undefined {
               Anyone who has unsubscribed on <strong>any</strong> site is skipped, and each address
               receives this campaign <strong>once ever</strong> — even if they are on several lists.
             </Message>
+
+            <!-- WHO, narrowed further: country and free spins. The same panel
+                 the post-verification editor renders, because one selector
+                 picks between the two sections' campaigns and they must offer
+                 the same choices in the same words. -->
+            <PromotionTargetingPanel :form="form" :errors="fieldErrors" :overlaps-with="overlapsWith" />
           </div>
         </section>
 

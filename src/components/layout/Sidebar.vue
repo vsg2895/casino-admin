@@ -46,6 +46,7 @@ const navItems: NavItem[] = [
   { label: 'Content Coverage', to: '/content-coverage', icon: 'pi-table' },
   { label: 'Categories',     to: '/categories',     icon: 'pi-tags' },
   { label: 'Bonus Categories', to: '/bonus-categories', icon: 'pi-gift' },
+  { label: 'Free Spins Types', to: '/free-spins-types', icon: 'pi-replay' },
   { label: 'Countries',      to: '/countries',      icon: 'pi-globe' },
   { label: 'Users',          to: '/users',          icon: 'pi-users' },
   { label: 'Reviews',        to: '/reviews',        icon: 'pi-star' },

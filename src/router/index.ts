@@ -144,11 +144,25 @@ const router = createRouter({
           meta: { requiresAuth: true, title: 'Operator' },
         },
         {
-          // The ONE global post-verification promotion — no :siteId, by design.
+          /*
+           * The post-verification promotion — no :siteId, by design: this
+           * stream carries ONE brand for every recipient.
+           *
+           * It was a single form until 2026-12-28 and is a LIST now, so a
+           * campaign can be written per country and per free-spin type. The
+           * bare path is the list; the editor is addressed by id.
+           */
           path: 'promotion-after-verification',
           name: 'promotion-after-verification',
-          component: () => import('@/views/verificationPromotion/Edit.vue'),
+          component: () => import('@/views/verificationPromotion/List.vue'),
           meta: { requiresAuth: true, title: 'Promotion After Verification' },
+        },
+        {
+          // Declared BEFORE the `:id` route, or `create` would be read as one.
+          path: 'promotion-after-verification/create',
+          name: 'promotion-after-verification-create',
+          component: () => import('@/views/verificationPromotion/Edit.vue'),
+          meta: { requiresAuth: true, title: 'New Campaign' },
         },
         {
           // Its send history — the stream mails with nobody pressing anything,
@@ -157,6 +171,14 @@ const router = createRouter({
           path: 'promotion-after-verification/history',
           name: 'promotion-after-verification-history',
           redirect: { name: 'email-history', query: { tab: 'post-verification' } },
+        },
+        {
+          // The editor, addressed by id. AFTER `history` and `create`, which
+          // are literal segments a `:id` pattern would otherwise swallow.
+          path: 'promotion-after-verification/:id',
+          name: 'promotion-after-verification-edit',
+          component: () => import('@/views/verificationPromotion/Edit.vue'),
+          meta: { requiresAuth: true, title: 'Promotion After Verification' },
         },
         {
           /*
@@ -349,6 +371,15 @@ const router = createRouter({
           name: 'bonus-categories',
           component: () => import('@/views/bonusCategories/List.vue'),
           meta: { requiresAuth: true, title: 'Bonus Categories' },
+        },
+        {
+          // Global master data beside Bonus Categories, not a per-site screen:
+          // what a bonus gives is a property of the offer. Nothing public
+          // renders a free-spin type.
+          path: 'free-spins-types',
+          name: 'free-spins-types',
+          component: () => import('@/views/freeSpinsTypes/List.vue'),
+          meta: { requiresAuth: true, title: 'Free Spins Types' },
         },
         {
           path: 'validate-email',

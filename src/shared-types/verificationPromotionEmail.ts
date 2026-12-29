@@ -1,3 +1,5 @@
+import type { PromotionTargeting } from './promotionTargeting'
+
 // Fields match VerificationPromotionEmailResource.php exactly.
 //
 // This is the ONE global post-verification promotion — there is deliberately no
@@ -18,7 +20,36 @@ export interface OfferTerm {
   value: string
 }
 
-export interface VerificationPromotionEmail {
+/**
+ * ONE post-verification campaign.
+ *
+ * This section held exactly ONE template until 2026-12-28 and was addressed
+ * with no id. It is a LIST now, so a campaign can be written per country and
+ * per free-spin type — the same arrangement bonus templates already had.
+ *
+ * The singleton endpoints still answer and return the DEFAULT campaign (the
+ * oldest). Roughly twenty callers want "a template" rather than "the right
+ * template for this person": the preview, the test sender, the per-site
+ * override screens and the branding defaults. WHO GETS WHICH is the selector's
+ * question, never this one's.
+ */
+export interface VerificationPromotionEmail extends PromotionTargeting {
+  /** The operator's label. 'Default' on the row the migration renamed. */
+  name: string
+  /**
+   * Whether people already past the delay when this was switched on are
+   * eligible.
+   *
+   * FALSE on anything new, so activating a campaign cannot mail the historical
+   * list. TRUE on the campaign that was already running when the list arrived —
+   * it never had a backfill line and must not acquire one.
+   */
+  include_existing: boolean
+  /**
+   * When it was last switched on, and — with `include_existing` off — the
+   * backfill line itself. Read-only: only the activate endpoint writes it.
+   */
+  activated_at: string | null
   id: number
   from_name: string
   from_email: string
@@ -174,6 +205,14 @@ export type UpdateVerificationPromotionEmailPayload = Omit<
   | 'button_text_default_size'
   | 'created_at'
   | 'updated_at'
+  // Server-owned: stamped by the activate endpoint, never sent by the editor.
+  // A client that could set it could decide who counts as already past the
+  // delay.
+  | 'activated_at'
+  // Read-only mirrors of the targeting, for rendering a selection. The editor
+  // posts `country_ids` and `free_spins_type_id` instead.
+  | 'countries'
+  | 'free_spins_type'
 >
 
 /**

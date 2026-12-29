@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { BonusCategory } from '@shared/types/bonusCategory'
+import type { FreeSpinsType } from '@shared/types/freeSpinsType'
 import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -51,6 +52,16 @@ export interface SpecialOfferFormModel {
    */
   meta_title: string | null
   meta_description: string | null
+  /**
+   * FREE SPINS — only meaningful while the bonus category IS Special Offers.
+   *
+   * The pair travels together and the server keeps it coherent: ticked requires
+   * a type, unticked forbids one, and moving the offer to another category
+   * clears both. This form mirrors those rules so an editor never submits a
+   * state the API has to correct, but the API is what enforces them.
+   */
+  is_free_spin_offer: boolean
+  free_spins_type_id: number | null
 }
 
 const props = defineProps<{
@@ -58,9 +69,62 @@ const props = defineProps<{
   casinos: Casino[]
   errors?: Record<string, string>
   bonusCategories?: BonusCategory[]
+  /**
+   * Every free spins type, for the select that appears when the offer is marked
+   * as a free-spin offer. Optional: a screen that does not load them simply
+   * never shows the section, which is better than showing an empty dropdown.
+   */
+  freeSpinsTypes?: FreeSpinsType[]
   /** Edit screens only — a new offer has no address to change yet. */
   showSlug?: boolean
 }>()
+
+/*
+ * ── "IS FREE SPIN OFFER" ───────────────────────────────────────────────────
+ *
+ * Shown ONLY while the bonus category is Special Offers, matched by SLUG and
+ * never by display name — an operator may rename that category at any time, and
+ * a check on the string "Special Offers" would silently stop matching the row it
+ * is about. The backend uses the same constant
+ * (App\Models\SpecialOffer::SPECIAL_OFFERS_SLUG).
+ *
+ * UNCATEGORISED IS NOT IT. The helper text under the category select says
+ * uncategorised offers still appear on the Special Offers page — true, and
+ * deliberately not extended to here: the brief ties the checkbox to the category
+ * being Special Offers, which is a statement about what the dropdown holds.
+ */
+const SPECIAL_OFFERS_SLUG = 'special-offers'
+
+const isSpecialOffersCategory = computed((): boolean => {
+  const id = props.form.bonus_category_id
+  if (id === null) return false
+
+  return (props.bonusCategories ?? []).some((c) => c.id === id && c.slug === SPECIAL_OFFERS_SLUG)
+})
+
+/**
+ * Keep the pair coherent as the editor moves around the form.
+ *
+ * The server does this too, and has to — an API client, or a stale tab, can post
+ * anything. Doing it here as well means the editor never sees a 422 about a
+ * field that is no longer on screen, and never saves a type they cannot see.
+ *
+ * `flush: 'post'` is not needed: these writes do not depend on the DOM, only on
+ * the two values that triggered them.
+ */
+watch(isSpecialOffersCategory, (isSpecialOffers) => {
+  if (!isSpecialOffers) {
+    props.form.is_free_spin_offer = false
+    props.form.free_spins_type_id = null
+  }
+})
+
+watch(
+  () => props.form.is_free_spin_offer,
+  (ticked) => {
+    if (!ticked) props.form.free_spins_type_id = null
+  },
+)
 
 /**
  * What the slug WILL be if the field is left empty — a preview, not the source
@@ -245,6 +309,50 @@ const ratingOptions = [0, 1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: 
             on the Special Offers page — they just have no section on the home page.
           </p>
         </div>
+
+        <!--
+          FREE SPINS. Rendered only in the Special Offers category, because
+          that is the only place the pair means anything — see the script.
+          Boxed and tinted so it reads as a section that appeared rather than a
+          field that was always there and happens to be empty.
+        -->
+        <div v-if="isSpecialOffersCategory" class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+          <div class="flex items-start gap-2">
+            <Checkbox v-model="form.is_free_spin_offer" input-id="is_free_spin_offer" binary />
+            <div>
+              <label for="is_free_spin_offer" class="text-sm font-medium text-gray-700">Is Free Spin Offer</label>
+              <p class="mt-0.5 text-xs text-gray-500">
+                Records what this offer gives, so somebody who subscribes from its page can be sent the matching
+                promotion. Nothing about this is shown on a public site.
+              </p>
+            </div>
+          </div>
+
+          <div v-if="form.is_free_spin_offer" class="mt-3">
+            <label class="mb-1 block text-sm font-medium text-gray-700">
+              Free spins type <span class="text-red-500">*</span>
+            </label>
+            <Select
+              v-model="form.free_spins_type_id"
+              :options="freeSpinsTypes"
+              option-label="name"
+              option-value="id"
+              placeholder="Select the type"
+              fluid
+            />
+            <p v-if="errors?.free_spins_type_id" class="mt-1 text-xs text-red-600">
+              {{ errors.free_spins_type_id }}
+            </p>
+            <!-- An empty dropdown is a dead end, so it says where to go. -->
+            <p v-else-if="(freeSpinsTypes ?? []).length === 0" class="mt-1 text-xs text-amber-700">
+              No free spins types exist yet. Add one under <strong>Free Spins Types</strong> first.
+            </p>
+            <p v-else class="mt-1 text-xs text-gray-400">
+              Which spins this offer gives. A promotion template can be aimed at this type.
+            </p>
+          </div>
+        </div>
+
         <div>
           <label class="mb-1 block text-sm font-medium text-gray-700">Title <span class="text-red-500">*</span></label>
           <InputText v-model="form.title" fluid />
