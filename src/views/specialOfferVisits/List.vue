@@ -18,9 +18,12 @@ import { countryFlag, countryName } from '@/utils/country'
 import { IP_TYPE_OPTIONS } from './labels'
 import { useSitesStore } from '@/stores/sitesStore'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
+import SelectButton from 'primevue/selectbutton'
 import {
+  countSpecialOfferVisitors,
   countSpecialOfferVisits,
   getSpecialOfferVisit,
+  listSpecialOfferVisitors,
   listSpecialOfferVisits,
   resolveSpecialOfferVisitGeo,
   specialOfferVisitStats,
@@ -29,8 +32,10 @@ import { listSpecialOffers } from '@/api/specialOffers'
 import { listCasinos } from '@/api/casinos'
 import type {
   SpecialOfferVisit,
+  SpecialOfferVisitDeviceType,
   SpecialOfferVisitFilters,
   SpecialOfferVisitStats,
+  SpecialOfferVisitor,
   VisitIpType,
 } from '@shared/types/specialOfferVisit'
 
@@ -49,6 +54,79 @@ const total = ref(0)
 const recordTotal = ref<number | null>(null)
 
 const stats = ref<SpecialOfferVisitStats | null>(null)
+
+/*
+ * WHICH QUESTION THE TABLE IS ANSWERING.
+ *
+ * `visits` is what this screen has always shown: one row per session, the
+ * audit record of what arrived. `visitors` folds those rows onto ONE PER
+ * ADDRESS — "my real unique clients" — with everything that address ever did
+ * on a single line.
+ *
+ * They share the whole filter bar, so switching the view never changes which
+ * traffic is being described, only how it is grouped.
+ */
+const view = ref<'visits' | 'visitors'>('visits')
+
+// NOT `as const`: PrimeVue's `options` prop takes a mutable array, and a
+// readonly tuple is a type error there rather than a stricter version of one.
+const VIEW_OPTIONS: Array<{ value: 'visits' | 'visitors'; label: string }> = [
+  { value: 'visits', label: 'Visits' },
+  { value: 'visitors', label: 'Unique clients' },
+]
+
+const visitors = ref<SpecialOfferVisitor[]>([])
+const visitorFirst = ref(0)
+const visitorTotal = ref(0)
+/** The real total, from its own endpoint — never the pager's estimate. */
+const visitorRecordTotal = ref<number | null>(null)
+
+/**
+ * DESKTOP / MOBILE / TABLET, plus the bucket for a request that carried no
+ * user-agent at all.
+ *
+ * `unknown` is offered rather than hidden: it is usually something automated
+ * that got past the bot check, and an operator comparing their traffic against
+ * an affiliate programme's needs to see it rather than have it quietly filed
+ * as a desktop.
+ */
+const DEVICE_OPTIONS: Array<{ value: SpecialOfferVisitDeviceType; label: string }> = [
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'mobile', label: 'Mobile' },
+  { value: 'tablet', label: 'Tablet' },
+  { value: 'unknown', label: 'Unknown' },
+]
+
+/**
+ * WHAT EVERY TILE MEANS, in one place.
+ *
+ * These numbers are close cousins and three of them are routinely misread —
+ * visits against opens against unique addresses — so each tile carries its
+ * own explanation on hover instead of relying on a reader to remember which
+ * is which. Written as sentences rather than labels: the whole problem is
+ * that the labels are not self-explanatory.
+ */
+const TIPS = {
+  window:
+    'Big number: SESSIONS. Two hits on the same offer from the same address within 30 minutes count as one. '
+    + 'Opens: every page open, reloads included — always the larger figure. '
+    + 'Unique: how many different addresses. The windows overlap, so they do not add up to the total.',
+  total:
+    'Everything currently held, NOT all time: visits are pruned nightly after 30 days, '
+    + 'so this and the 30-day tile normally agree.',
+  vpn:
+    'Share of visits whose OWN address — the one the site reported about the browser — '
+    + 'is flagged by the IP intelligence provider as a proxy, VPN or hosting range. '
+    + 'It no longer counts our own Cloudflare hop, which is why it is far below the 95% it used to read.',
+  clicksWindow: 'How many times the Claim button was pressed. Summed: one session can press it more than once.',
+  clickRate:
+    'Sessions that pressed Claim, over sessions recorded. Counted on SESSIONS, so a double tap cannot push it past 100%. '
+    + 'It is lower than an affiliate programme reports if Claim buttons on list pages are not tracked.',
+  devices: 'What they browsed on. The four buckets add up to the visit total; click one to filter the whole screen by it.',
+  countries:
+    'One country per visit — the country of that visit\'s own address. '
+    + 'People counts different addresses, Visits counts sessions, Opens counts page opens.',
+} as const
 
 const detailVisible = ref(false)
 const detailVisit = ref<SpecialOfferVisit | null>(null)
@@ -156,24 +234,30 @@ async function copyIp(ip: string | null): Promise<void> {
   }
 }
 
+/**
+ * The tiles plus whichever table is on screen.
+ *
+ * The STATS are fetched whatever the view, because they describe the filtered
+ * set rather than the table — switching between Visits and Unique clients must
+ * not make the headline numbers flicker or reload.
+ *
+ * Only the ACTIVE table is fetched. Loading both would double every request on
+ * a screen whose heaviest query is the one nobody is looking at.
+ */
 async function reload(): Promise<void> {
   loading.value = true
   try {
-    const page = Math.floor(first.value / perPage.value) + 1
     const filters = applied.value
 
-    const [res, count, statsRes] = await Promise.all([
-      listSpecialOfferVisits({ page, per_page: perPage.value, ...filters }),
-      // Never fatal: the badge falls back to "—" and the pager steps on.
-      countSpecialOfferVisits(filters).catch(() => null),
-      specialOfferVisitStats(filters).catch(() => null),
-    ])
+    const statsPromise = specialOfferVisitStats(filters).catch(() => null)
 
-    items.value = res.data
-    total.value = pagerMeta(pageWindow(res), count).total
-    perPage.value = res.meta.per_page
-    recordTotal.value = count
-    stats.value = statsRes
+    if (view.value === 'visitors') {
+      await loadVisitors(filters)
+    } else {
+      await loadVisits(filters)
+    }
+
+    stats.value = await statsPromise
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load visitor records.', life: 4000 })
   } finally {
@@ -181,10 +265,64 @@ async function reload(): Promise<void> {
   }
 }
 
+async function loadVisits(filters: SpecialOfferVisitFilters): Promise<void> {
+  const page = Math.floor(first.value / perPage.value) + 1
+
+  const [res, count] = await Promise.all([
+    listSpecialOfferVisits({ page, per_page: perPage.value, ...filters }),
+    // Never fatal: the badge falls back to "—" and the pager steps on.
+    countSpecialOfferVisits(filters).catch(() => null),
+  ])
+
+  items.value = res.data
+  total.value = pagerMeta(pageWindow(res), count).total
+  perPage.value = res.meta.per_page
+  recordTotal.value = count
+}
+
+/**
+ * The client list. Hand-paged rather than simple-paginated, because the query
+ * is grouped — see listSpecialOfferVisitors.
+ *
+ * The pager is sized from the /count call when it answers, and otherwise from
+ * `has_more`: one page further than the one in hand, so an operator can still
+ * step forward when the count fails rather than being stuck on page one.
+ */
+async function loadVisitors(filters: SpecialOfferVisitFilters): Promise<void> {
+  const page = Math.floor(visitorFirst.value / perPage.value) + 1
+
+  const [res, count] = await Promise.all([
+    listSpecialOfferVisitors({ page, per_page: perPage.value, ...filters }),
+    countSpecialOfferVisitors(filters).catch(() => null),
+  ])
+
+  visitors.value = res.data
+  visitorRecordTotal.value = count
+  visitorTotal.value =
+    count ?? visitorFirst.value + res.data.length + (res.meta.has_more ? perPage.value : 0)
+}
+
+/** Switching the view resets to page one: the two tables page independently. */
+function onViewChange(): void {
+  first.value = 0
+  visitorFirst.value = 0
+  void reload()
+}
+
+/** Click a device in the breakdown to filter the whole screen by it. */
+function filterByDevice(device: string): void {
+  const next = device === 'unknown' || ['desktop', 'mobile', 'tablet'].includes(device) ? device : undefined
+  draft.value.device_type = draft.value.device_type === next ? undefined : (next as never)
+  applyFilters()
+}
+
 function applyFilters(): void {
   // One source for "what the filters currently say" — see draftQuery.
   applied.value = { ...draftQuery.value }
+  // BOTH pagers: the two tables page independently, and a narrowed filter can
+  // leave either of them pointing past the end of its own result set.
   first.value = 0
+  visitorFirst.value = 0
   void reload()
 }
 
@@ -194,11 +332,16 @@ function resetFilters(): void {
   dateFrom.value = null
   dateTo.value = null
   first.value = 0
+  visitorFirst.value = 0
   void reload()
 }
 
 function onPage(state: PageState): void {
-  first.value = state.first
+  if (view.value === 'visitors') {
+    visitorFirst.value = state.first
+  } else {
+    first.value = state.first
+  }
   perPage.value = state.rows
   void reload()
 }
@@ -284,28 +427,28 @@ onMounted(async () => {
            that was missing when this screen looked like it under-reported.
            They do not sum across windows: one address seen last month and
            again today is counted in both. -->
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.window" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Today</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_today.toLocaleString() }}</p>
         <p class="text-xs text-gray-400 tabular-nums">
           <span v-if="stats.opens_today != null">{{ stats.opens_today.toLocaleString() }} opens · </span>{{ (stats.unique_ips_today ?? 0).toLocaleString() }} unique
         </p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.window" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 7 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_7d.toLocaleString() }}</p>
         <p class="text-xs text-gray-400 tabular-nums">
           <span v-if="stats.opens_7d != null">{{ stats.opens_7d.toLocaleString() }} opens · </span>{{ (stats.unique_ips_7d ?? 0).toLocaleString() }} unique
         </p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.window" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Last 30 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_30d.toLocaleString() }}</p>
         <p class="text-xs text-gray-400 tabular-nums">
           <span v-if="stats.opens_30d != null">{{ stats.opens_30d.toLocaleString() }} opens · </span>{{ (stats.unique_ips_30d ?? 0).toLocaleString() }} unique
         </p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.total" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Total</p>
         <p class="text-xl font-semibold tabular-nums">{{ stats.visits_total.toLocaleString() }}</p>
         <p class="text-xs text-gray-400 tabular-nums">
@@ -315,7 +458,7 @@ onMounted(async () => {
       <!-- The visitor's OWN address, not "any address this visit exposed" —
            every visit also carries our Cloudflare hop and the site's server,
            both hosting ranges, which is what made this read 95%. -->
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.vpn" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">VPN suspected</p>
         <p class="text-xl font-semibold tabular-nums">
           {{ percent(stats.vpn_percent) }}%
@@ -329,29 +472,58 @@ onMounted(async () => {
          than once); the rate is counted on VISITS, so a double tap cannot push
          it over 100%. -->
     <div v-if="stats" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.clicksWindow" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Claim clicks today</p>
         <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_today ?? 0).toLocaleString() }}</p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.clicksWindow" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Claim clicks · 7 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_7d ?? 0).toLocaleString() }}</p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.clicksWindow" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Claim clicks · 30 days</p>
         <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_30d ?? 0).toLocaleString() }}</p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.clicksWindow" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Claim clicks · total</p>
         <p class="text-xl font-semibold tabular-nums">{{ (stats.claim_clicks_total ?? 0).toLocaleString() }}</p>
       </div>
-      <div class="rounded-lg border border-gray-200 bg-white p-3">
+      <div v-tooltip.bottom="TIPS.clickRate" class="cursor-help rounded-lg border border-gray-200 bg-white p-3">
         <p class="text-xs text-gray-500">Clicked / opened</p>
         <p class="text-xl font-semibold tabular-nums">
           {{ percent(stats.click_rate_percent ?? 0) }}%
           <span class="text-sm font-normal text-gray-500">({{ (stats.clicked_visits ?? 0).toLocaleString() }})</span>
         </p>
       </div>
+    </div>
+
+    <!-- WHAT THEY BROWSED ON.
+         Four buckets that partition the set, so they add up to the visit
+         total — `unknown` is a request that carried no user-agent and is
+         reported rather than filed as a desktop. Each chip is a filter: it
+         narrows the tiles, the countries and both tables at once. -->
+    <div
+      v-if="stats?.devices?.length"
+      v-tooltip.bottom="TIPS.devices"
+      class="flex cursor-help flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-3"
+    >
+      <span class="text-xs font-medium text-gray-500">Devices:</span>
+      <button
+        v-for="d in stats.devices"
+        :key="d.device_type"
+        type="button"
+        class="rounded-full border px-3 py-1 text-xs transition"
+        :class="
+          draft.device_type === d.device_type
+            ? 'border-primary-500 bg-primary-50 text-primary-700'
+            : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300'
+        "
+        @click="filterByDevice(d.device_type)"
+      >
+        <span class="capitalize">{{ d.device_type }}</span>
+        <b class="ml-1.5 tabular-nums">{{ d.visits.toLocaleString() }}</b>
+        <span class="ml-1 text-gray-400 tabular-nums">· {{ d.visitors.toLocaleString() }} unique</span>
+      </button>
     </div>
 
     <!-- WHO OPENED THESE PAGES, BY COUNTRY.
@@ -491,6 +663,21 @@ onMounted(async () => {
         />
       </div>
       <div>
+        <!-- Written at record time from the user-agent. `Unknown` is the NULL
+             bucket — a request that carried no user-agent at all — and is
+             offered rather than hidden, so the four options partition the set. -->
+        <label class="mb-1 block text-xs font-medium text-gray-700">Device</label>
+        <Select
+          v-model="draft.device_type"
+          :options="DEVICE_OPTIONS"
+          option-label="label"
+          option-value="value"
+          placeholder="Any device"
+          show-clear
+          fluid
+        />
+      </div>
+      <div>
         <label class="mb-1 block text-xs font-medium text-gray-700">Seen as</label>
         <Select
           v-model="draft.ip_type as VisitIpType | undefined"
@@ -545,7 +732,31 @@ onMounted(async () => {
       </div>
     </div>
 
+    <!-- WHICH QUESTION THE TABLE ANSWERS.
+         Visits is the audit record — one row per session. Unique clients
+         folds those onto one row per address, which is what an operator means
+         by "how many real people". Both read the SAME filters above, so the
+         switch changes the grouping and never the set. -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SelectButton
+        v-model="view"
+        :options="VIEW_OPTIONS"
+        option-label="label"
+        option-value="value"
+        :allow-empty="false"
+        size="small"
+        @change="onViewChange"
+      />
+      <RecordCount
+        v-if="view === 'visitors'"
+        label="Unique clients"
+        :total="visitorRecordTotal"
+        :loading="loading"
+      />
+    </div>
+
     <DataTable
+      v-if="view === 'visits'"
       v-model:selection="selected"
       :value="items"
       :loading="loading"
@@ -730,11 +941,105 @@ onMounted(async () => {
       </Column>
     </DataTable>
 
+    <!-- ── MY REAL UNIQUE CLIENTS ─────────────────────────────────────────
+         One row per ADDRESS, with everything that address ever did folded
+         onto it. The identity is `primary_ip` — what the site's own server
+         reported about the browser — which is the same identity the unique
+         tiles count and the dedup window keys on, so this list and those
+         tiles agree by construction.
+
+         It is NOT a person, and the empty state says so: a household behind
+         one NAT is one row, and a phone moving between wifi and mobile data
+         is two. That is the best an address can support, and it is stated
+         rather than implied. -->
+    <DataTable
+      v-else
+      :value="visitors"
+      :loading="loading"
+      striped-rows
+      data-key="ip"
+      :pt="{ root: { class: 'text-sm' } }"
+    >
+      <template #empty>
+        <div class="py-6 text-center text-gray-500">
+          No clients recorded for these filters.
+        </div>
+      </template>
+
+      <Column header="Client">
+        <template #body="{ data }">
+          <button
+            type="button"
+            class="font-mono hover:underline"
+            title="Copy"
+            @click="copyIp(data.ip)"
+          >
+            {{ data.ip }}
+          </button>
+          <div v-if="data.vpn_suspected" class="mt-0.5">
+            <Tag value="VPN suspected" severity="warn" />
+          </div>
+        </template>
+      </Column>
+
+      <Column header="Country">
+        <template #body="{ data }">
+          <span v-if="data.country_code">
+            {{ countryFlag(data.country_code) }} {{ countryName(data.country_code, data.country) }}
+          </span>
+          <span v-else class="text-gray-400">Not resolved yet</span>
+        </template>
+      </Column>
+
+      <Column header="Device">
+        <template #body="{ data }">
+          <span class="capitalize">{{ data.device_type ?? 'unknown' }}</span>
+        </template>
+      </Column>
+
+      <!-- The three figures that describe this client, in the same order and
+           with the same meanings as everywhere else on the screen: sessions,
+           page opens, Claim presses. -->
+      <Column header="Visits">
+        <template #body="{ data }"><span class="tabular-nums">{{ data.visits.toLocaleString() }}</span></template>
+      </Column>
+
+      <Column header="Opens">
+        <template #body="{ data }">
+          <span class="font-semibold tabular-nums">{{ data.opens.toLocaleString() }}</span>
+        </template>
+      </Column>
+
+      <Column header="Claim clicks">
+        <template #body="{ data }">
+          <span class="font-semibold tabular-nums" :class="data.claim_clicks > 0 ? 'text-green-700' : 'text-gray-400'">
+            {{ data.claim_clicks.toLocaleString() }}
+          </span>
+        </template>
+      </Column>
+
+      <Column header="Offers">
+        <template #body="{ data }">
+          <span class="tabular-nums">{{ data.offers.toLocaleString() }}</span>
+          <span v-if="data.sites > 1" class="ml-1 text-xs text-gray-400">on {{ data.sites }} sites</span>
+        </template>
+      </Column>
+
+      <Column header="First seen">
+        <template #body="{ data }">{{ formatDateTime(data.first_seen_at) }}</template>
+      </Column>
+
+      <Column header="Last seen">
+        <template #body="{ data }">{{ formatDateTime(data.last_seen_at) }}</template>
+      </Column>
+    </DataTable>
+
+
     <Paginator
-      v-if="total > perPage"
-      :first="first"
+      v-if="(view === 'visitors' ? visitorTotal : total) > perPage"
+      :first="view === 'visitors' ? visitorFirst : first"
       :rows="perPage"
-      :total-records="total"
+      :total-records="view === 'visitors' ? visitorTotal : total"
       @page="onPage"
     />
 

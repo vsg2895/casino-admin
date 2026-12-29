@@ -267,9 +267,75 @@ export interface SpecialOfferVisitStats {
    * instead of silently falling short of it.
    */
   countries_unresolved?: { visitors: number; visits: number; opens: number }
+  /**
+   * WHAT THEY BROWSED ON, over the same filtered set.
+   *
+   * `device_type` is written at record time from the user-agent and is one of
+   * `desktop` / `mobile` / `tablet`, or `unknown` for a request that carried no
+   * user-agent at all. The unknown bucket is REPORTED rather than folded into
+   * desktop, so the four rows partition the set and sum to `visits_total`.
+   *
+   * Optional, because a build of this SPA may be newer than the API it is
+   * talking to during a deploy.
+   */
+  devices?: Array<{
+    device_type: SpecialOfferVisitDeviceType
+    visits: number
+    opens: number
+    visitors: number
+  }>
+}
+
+/** The four buckets the device filter and the device breakdown both use. */
+export type SpecialOfferVisitDeviceType = 'desktop' | 'mobile' | 'tablet' | 'unknown'
+
+/**
+ * ONE ROW PER REAL VISITOR, folded from every visit that address ever made.
+ *
+ * ── WHAT A VISITOR IS HERE ──────────────────────────────────────────────────
+ *
+ * It is `primary_ip` — the address the site's own server reported about the
+ * browser (`X-Visitor-IP`) — which is the identity the whole screen already
+ * uses: the 30-minute dedup window keys on it, the unique tiles count it and
+ * the country breakdown resolves it. So this list and those tiles agree by
+ * construction.
+ *
+ * It is NOT a person, and the screen says so rather than pretending:
+ * a household or office behind one NAT is ONE row, a phone moving between
+ * wifi and mobile data is TWO, and a visit whose address could not be
+ * resolved has no identity and is excluded entirely.
+ */
+export interface SpecialOfferVisitor {
+  ip: string
+  country_code: string | null
+  country: string | null
+  /** `MIN()` over the visits — a deterministic pick, not a majority. */
+  device_type: string | null
+  /** Sessions. A reload inside the dedup window is not a new one. */
+  visits: number
+  /** `SUM(open_count)` — how many times they opened a page. */
+  opens: number
+  /** `SUM(claim_clicks)` — how many times they pressed Claim. */
+  claim_clicks: number
+  /** How many DIFFERENT offers they looked at. */
+  offers: number
+  /** How many different sites of the network they were seen on. */
+  sites: number
+  /** True if any of their visits was flagged by the IP intelligence provider. */
+  vpn_suspected: boolean
+  first_seen_at: string | null
+  last_seen_at: string | null
+}
+
+/** The hand-built visitors endpoint: no total, only "is there another page". */
+export interface SpecialOfferVisitorsResponse {
+  data: SpecialOfferVisitor[]
+  meta: { has_more: boolean; per_page: number; current_page: number }
 }
 
 export interface SpecialOfferVisitFilters {
+  /** `desktop` | `mobile` | `tablet` | `unknown`; anything else is ignored. */
+  device_type?: SpecialOfferVisitDeviceType
   date_from?: string
   date_to?: string
   special_offer_id?: number
