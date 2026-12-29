@@ -88,3 +88,13 @@ export interface Newsletter {
   created_at: string
   deleted_at?: string | null
 }
+
+/**
+ * The four buckets the subscriber list's Device filter offers.
+ *
+ * Read from `signup_device.type`, which App\Support\DeviceProfile normalises
+ * to exactly three words. `unknown` is BOTH shapes of "we do not know" — no
+ * device block at all (a subscriber from before this was collected, or one
+ * with JavaScript off) and a block whose type the browser never stated.
+ */
+export type NewsletterDeviceFilter = 'mobile' | 'desktop' | 'tablet' | 'unknown'

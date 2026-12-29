@@ -1,6 +1,6 @@
 import client from './client'
 import { downloadFile } from './download'
-import type { Newsletter } from '@shared/types/newsletter'
+import type { Newsletter, NewsletterDeviceFilter } from '@shared/types/newsletter'
 import type { NewsletterImportProgress } from '@shared/types/newsletterImport'
 import type { ApiResponse } from '@shared/types/api'
 import type { SimplePaginatedResponse } from '@shared/types/pagination'
@@ -15,6 +15,23 @@ export function listNewsletters(params?: {
   // Email search. A prefix match, except a term starting with `@`, which
   // matches a domain anywhere in the address. See NewsletterController.
   search?: string
+  /**
+   * Rows whose GEOLOCATED country and DECLARED country disagree.
+   *
+   * Both must be present — a missing declaration is not a disagreement, and
+   * counting one would return almost the whole list.
+   */
+  country_mismatch?: boolean
+  /** `mobile` | `desktop` | `tablet` | `unknown`; anything else is ignored. */
+  device?: NewsletterDeviceFilter
+  /**
+   * ONE ROW PER ADDRESS, across every website.
+   *
+   * The list is per site, so one person on three of the network's domains is
+   * three rows. With this on, the verified copy survives (it is the one that
+   * can be mailed) and the earliest wins among equals.
+   */
+  unique_emails?: boolean
 }): Promise<SimplePaginatedResponse<Newsletter>> {
   return client.get<SimplePaginatedResponse<Newsletter>>('/admin/newsletters', { params }).then((r) => r.data)
 }
@@ -26,6 +43,23 @@ export function countNewsletters(params?: {
   trashed?: boolean
   verified?: boolean
   search?: string
+  /**
+   * Rows whose GEOLOCATED country and DECLARED country disagree.
+   *
+   * Both must be present — a missing declaration is not a disagreement, and
+   * counting one would return almost the whole list.
+   */
+  country_mismatch?: boolean
+  /** `mobile` | `desktop` | `tablet` | `unknown`; anything else is ignored. */
+  device?: NewsletterDeviceFilter
+  /**
+   * ONE ROW PER ADDRESS, across every website.
+   *
+   * The list is per site, so one person on three of the network's domains is
+   * three rows. With this on, the verified copy survives (it is the one that
+   * can be mailed) and the earliest wins among equals.
+   */
+  unique_emails?: boolean
 }): Promise<number> {
   return client.get<{ total: number }>('/admin/newsletters/count', { params }).then((r) => r.data.total)
 }

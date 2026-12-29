@@ -5,6 +5,7 @@ import Column from 'primevue/column'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
+import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
@@ -22,7 +23,7 @@ import { isAttributable, placeFlag, placeLabel, sourceLabel, sourceNote } from '
 import { countryFlag } from '@/utils/country'
 import DeviceCell from '@/components/DeviceCell.vue'
 import RecordCount from '@/components/RecordCount.vue'
-import type { Newsletter } from '@shared/types/newsletter'
+import type { Newsletter, NewsletterDeviceFilter } from '@shared/types/newsletter'
 import type { NewsletterImportProgress } from '@shared/types/newsletterImport'
 
 type View = 'active' | 'trash'
@@ -67,6 +68,30 @@ const viewOptions: { label: string; value: View }[] = [
 // for the unfiltered case would silently narrow the list to unverified only.
 type VerifiedFilter = boolean | null
 const verifiedFilter = ref<VerifiedFilter>(null)
+
+/**
+ * THE AUDIENCE FILTERS — three questions this screen could show but not ask.
+ *
+ *  - `countryMismatch`: the rows whose GEOLOCATED country and DECLARED country
+ *    disagree. The two columns are two different kinds of fact (one from the
+ *    signup address, one from the form), and the row where they differ is the
+ *    one a campaign targeted by country will get wrong.
+ *  - `device`: what the person signed up on. Recorded on every signup since
+ *    the device block shipped, never filterable until now.
+ *  - `uniqueEmails`: one row per ADDRESS rather than per (site, address), so
+ *    the list answers "how many different people" instead of "how many
+ *    subscriptions".
+ */
+const countryMismatch = ref(false)
+const uniqueEmails = ref(false)
+const device = ref<NewsletterDeviceFilter | null>(null)
+
+const DEVICE_OPTIONS: Array<{ value: NewsletterDeviceFilter; label: string }> = [
+  { value: 'mobile', label: 'Mobile' },
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'tablet', label: 'Tablet' },
+  { value: 'unknown', label: 'Unknown' },
+]
 const verifiedOptions: { label: string; value: VerifiedFilter }[] = [
   { label: 'All', value: null },
   { label: 'Verified', value: true },
@@ -140,7 +165,15 @@ const totalRecords = computed(() => pager.value.total)
 
 // One definition of "what is the admin looking at", shared by the listing and
 // the count so the badge can never disagree with the rows on screen.
-function activeFilters(): { site_id?: number; trashed: boolean; verified?: boolean; search?: string } {
+function activeFilters(): {
+  site_id?: number
+  trashed: boolean
+  verified?: boolean
+  search?: string
+  country_mismatch?: boolean
+  device?: NewsletterDeviceFilter
+  unique_emails?: boolean
+} {
   return {
     // Omitted under "All Websites" — an absent site_id is what makes the
     // server search every site's subscribers rather than one site's.
@@ -150,6 +183,11 @@ function activeFilters(): { site_id?: number; trashed: boolean; verified?: boole
     ...(verifiedFilter.value === null ? {} : { verified: verifiedFilter.value }),
     // Same rule: an empty box sends no ?search, rather than an empty one.
     ...(appliedSearch.value === '' ? {} : { search: appliedSearch.value }),
+    // Each omitted entirely when off, so the server sees no parameter at all
+    // rather than a falsy one.
+    ...(countryMismatch.value ? { country_mismatch: true } : {}),
+    ...(device.value === null ? {} : { device: device.value }),
+    ...(uniqueEmails.value ? { unique_emails: true } : {}),
   }
 }
 
@@ -448,7 +486,7 @@ function confirmForceSelected(): Promise<void> {
   })
 }
 
-watch([siteId, view, verifiedFilter], async () => {
+watch([siteId, view, verifiedFilter, countryMismatch, device, uniqueEmails], async () => {
   selected.value = []
   await reloadFromFirstPage()
 })
@@ -498,6 +536,42 @@ onMounted(async () => {
             :allow-empty="false"
             aria-label="Filter by verification status"
           />
+          <!-- WHAT THEY SIGNED UP ON. Recorded on every signup; `Unknown` is
+               both a missing device block and a block whose type the browser
+               never stated. -->
+          <Select
+            v-model="device"
+            :options="DEVICE_OPTIONS"
+            option-label="label"
+            option-value="value"
+            placeholder="Any device"
+            show-clear
+            class="w-40"
+            aria-label="Filter by the device the subscriber signed up on"
+          />
+
+          <!-- The two columns are two different kinds of fact: Country is
+               geolocated from the signup address, Declared is what the person
+               chose. The row where they disagree is the one a campaign
+               targeted by country gets wrong. -->
+          <div
+            v-tooltip.bottom="'Only rows whose geolocated Country and chosen Declared country disagree. Rows with nothing declared are not a disagreement and are excluded.'"
+            class="flex cursor-help items-center gap-2"
+          >
+            <ToggleSwitch v-model="countryMismatch" input-id="f-country-mismatch" />
+            <label for="f-country-mismatch" class="text-sm text-gray-700">Country ≠ Declared</label>
+          </div>
+
+          <!-- The list is per site, so one person on three domains is three
+               rows. This answers "how many different people" instead. -->
+          <div
+            v-tooltip.bottom="'One row per email address across every website. The verified copy is the one kept — it is the one that can be mailed — and the earliest wins among equals.'"
+            class="flex cursor-help items-center gap-2"
+          >
+            <ToggleSwitch v-model="uniqueEmails" input-id="f-unique-emails" />
+            <label for="f-unique-emails" class="text-sm text-gray-700">Unique emails</label>
+          </div>
+
           <!-- Email search. Debounced, and Enter applies it immediately.
                `search` is typed into; `appliedSearch` is what the list and the
                count were actually asked for. -->
