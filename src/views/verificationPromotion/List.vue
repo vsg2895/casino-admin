@@ -73,11 +73,23 @@ function targeting(t: VerificationPromotionEmail): string {
   return names.length > 0 ? names.join(', ') : 'No countries — this campaign reaches nobody'
 }
 
-/** "100 free spins" · "Any free spins" · "No free spin signup". */
+/**
+ * The free-spin half of "Who it reaches": "100 free spins" · "Any free spins
+ * signup" · "No free-spin targeting".
+ *
+ * The last of those used to read "No free spin signup", which stated the
+ * reader rather than the campaign and said the wrong thing about both. An
+ * unticked campaign is not aimed at people WITHOUT a signup — it is aimed at
+ * everyone, and simply loses the free-spin readers to any campaign in the same
+ * country tier that names their kind (see matchesFreeSpinsType, which returns
+ * true for all comers when the flag is off). Two campaigns both showing "No
+ * free spin signup" therefore looked like a pair that between them covered
+ * nobody with spins, when in fact either of them covers everybody.
+ */
 function freeSpins(t: VerificationPromotionEmail): string {
-  if (!t.for_free_spin_offer) return 'No free spin signup'
+  if (!t.for_free_spin_offer) return 'No free-spin targeting'
 
-  return t.all_free_spins_types ? 'Any free spins' : (t.free_spins_type ?? 'One type')
+  return t.all_free_spins_types ? 'Any free spins signup' : (t.free_spins_type ?? 'One type')
 }
 
 function delay(t: VerificationPromotionEmail): string {

@@ -250,6 +250,26 @@ const delayExplanation = computed(() => {
   return `A visitor who clicks their verify link at 10:00 is emailed at ${eligibleExample(m)} — ${pretty} after they verified. When they originally subscribed does not matter.`
 })
 
+/*
+ * What this campaign would do to the people who are ALREADY past the delay,
+ * said in full under the switch.
+ *
+ * Both halves are worth stating. The "off" line is the one that explains a
+ * campaign which appears to mail nobody after being switched on — the floor is
+ * the activation, so a list that verified last month is behind it. The "on"
+ * line is a warning and is coloured as one: there is no staging and no
+ * throttle between this switch and the queue.
+ */
+const backlogExplanation = computed(() =>
+  form.include_existing
+    ? 'Everyone whose delay has already elapsed is eligible as soon as this is switched on — '
+      + 'including subscribers who verified months ago. On a list of several thousand that is '
+      + 'one large send, not a trickle.'
+    : 'Only people whose sending moment falls at or after the campaign is switched on. '
+      + 'Subscribers who were already past the delay are never mailed by it, and switching the '
+      + 'campaign off and on again moves that line forward to the new moment.',
+)
+
 function eligibleExample(minutes: number): string {
   const start = new Date(2000, 0, 1, 10, 0)
   start.setMinutes(start.getMinutes() + minutes)
@@ -636,12 +656,31 @@ function err(field: string): string | undefined {
         <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <h3 class="mb-3 text-sm font-semibold text-gray-800">Settings</h3>
 
+          <!-- THE NAME, which until now could only be set by the API, by the
+               migration or by the duplicate button's "(copy)" suffix. A list
+               of campaigns whose names cannot be changed is a list of rows
+               called "Default", "Default (copy)" and "Default (copy) (copy)",
+               and the Campaign column is the only thing telling them apart.
+
+               It is admin-only: no reader ever sees it, which is worth saying
+               on the screen so nobody writes a subject line into it. -->
+          <div class="mb-4">
+            <label class="mb-1 block text-xs font-medium text-gray-600">Campaign name</label>
+            <InputText v-model="form.name" fluid maxlength="120" placeholder="Belgium — free spins" />
+            <p class="mt-1 text-xs text-gray-500">
+              For the campaign list only — never shown to a reader, and not part of the email.
+              Name it after who it reaches, which is what the list is read for.
+            </p>
+            <p v-if="err('name')" class="mt-1 text-xs text-red-600">{{ err('name') }}</p>
+          </div>
+
           <div class="mb-4 flex items-start justify-between gap-4 rounded-lg bg-gray-50 px-3 py-2.5">
             <div>
               <p class="text-sm font-medium text-gray-800">Enabled</p>
               <p class="text-xs text-gray-500">
-                While off, nothing is sent and no subscriber is consumed — turning it on later
-                still catches everyone who became eligible in the meantime.
+                While off, nothing is sent and no subscriber is consumed. Switching it on starts
+                the campaign from that moment — whether the people who became eligible in the
+                meantime are caught up is the setting below.
               </p>
             </div>
             <ToggleSwitch v-model="form.active" />
@@ -662,14 +701,38 @@ function err(field: string): string | undefined {
               suffix=" min"
             />
             <p class="mt-1 text-xs text-gray-500">{{ delayExplanation }}</p>
+            <!-- The claim here used to end "…so turning this on cannot mail
+                 your existing list", which was only ever true of the rows with
+                 no timestamp and now reads as a flat contradiction of the
+                 switch below. The fact is kept; the conclusion belongs to the
+                 switch, which is where it is actually decided. -->
             <p class="mt-1 text-xs text-gray-400">
               Measured from when the visitor <strong>verified</strong> (the newsletter's
               verified&nbsp;at), not from when they subscribed. Subscribers who verified before
-              this feature existed have no verification timestamp and are never sent to, so
-              turning this on cannot mail your existing list.
+              this feature existed have no verification timestamp at all and are never sent to,
+              whatever the switch below says.
             </p>
             <p v-if="err('delay_minutes')" class="mt-1 text-xs text-red-600">{{ err('delay_minutes') }}</p>
           </div>
+
+          <!-- THE BACKFILL LINE, where it is decided rather than only reported
+               on the list. Worded identically to the bonus-template editor's
+               switch: it is the same rule, and two names for it would read as
+               two different settings. -->
+          <div class="mb-2 flex items-start justify-between gap-4 rounded-lg bg-gray-50 px-3 py-2.5">
+            <div>
+              <p class="text-sm font-medium text-gray-800">Include the existing list</p>
+              <p class="text-xs text-gray-500">
+                Off: the campaign starts from the moment you switch it on, and anyone already
+                past the delay is skipped. On: they are mailed too, which on a large list means
+                a lot of email at once.
+              </p>
+            </div>
+            <ToggleSwitch v-model="form.include_existing" />
+          </div>
+          <p class="mb-4 text-xs" :class="form.include_existing ? 'text-amber-700' : 'text-gray-400'">
+            {{ backlogExplanation }}
+          </p>
 
           <!-- WHO this campaign is for. The same panel the bonus-template
                editor renders, because one selector picks between the two

@@ -232,9 +232,28 @@ onMounted(async () => {
           <label for="for_free_spin_offer" class="text-sm font-medium text-gray-700">
             For people who signed up through a free spin offer
           </label>
+          <!--
+            THIS SAID THE OPPOSITE OF WHAT THE CODE DOES, until 2026-12-30. It
+            read: "Off means the opposite, not 'either': this campaign then
+            reaches only people who did NOT sign up through one."
+
+            `TargetsPromotionRecipients::matchesFreeSpinsType()` says otherwise,
+            in as many words — with the flag off it returns true before looking
+            at the reader at all, and its own comment calls that branch "the
+            fallback for everybody, including people with a signup". What an
+            unticked campaign really is, is the LEAST specific one: rank 2 in
+            freeSpinRank(), so it is admissible for everyone and is chosen only
+            when nothing more specific in the same country tier claims them.
+
+            The old wording turned that into "this campaign excludes free-spin
+            signups", which would make an operator write a second campaign to
+            cover people the first already covered.
+          -->
           <p class="mt-0.5 text-xs text-gray-500">
-            Off means the opposite, not "either": this campaign then reaches only people who did
-            <em>not</em> sign up through one.
+            <strong>On:</strong> only they are reached — somebody who subscribed from an ordinary
+            page is not.
+            <strong>Off:</strong> everybody is reached, free-spin signups included — but a
+            free-spin campaign for the same countries takes those readers first.
           </p>
         </div>
       </div>
@@ -250,7 +269,10 @@ onMounted(async () => {
           <label for="all_free_spins_types" class="text-sm text-gray-700">
             All free spins types
             <span class="block text-xs text-gray-500">
-              Any kind of spins. A campaign naming one kind exactly still wins those readers.
+              <strong>On:</strong> any kind of spins qualifies.
+              <strong>Off:</strong> choose one below — only the people who signed up through that
+              kind are reached. Either way, a campaign naming one kind exactly takes those
+              readers from an all-kinds one.
             </span>
           </label>
         </div>

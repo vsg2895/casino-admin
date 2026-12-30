@@ -109,12 +109,22 @@ export function updateVerificationPromotion(
 // Render the (unsaved) template to HTML for the live preview pane. `siteId`
 // selects which registered site the {{site_name}} / {{site_url}} placeholders
 // resolve against; omit it to let the server pick a representative site.
+//
+// `name` IS STRIPPED. The preview shares the save endpoint's Form Request, and
+// that rule set refuses a blank name — rightly, since an empty one would wipe
+// the only column distinguishing two campaigns on the list. But the name is
+// admin-only and appears nowhere in the rendered email, so sending it would
+// only mean the preview pane reading "The name field is required." on a new
+// campaign before the operator had typed anything, which reads as a broken
+// screen rather than as a rule about saving.
 export function previewVerificationPromotion(
   payload: UpdateVerificationPromotionEmailPayload,
   siteId?: number | null,
 ): Promise<{ html: string }> {
+  const { name: _name, ...rest } = payload
+
   return client
-    .post<{ html: string }>('/admin/verification-promotion/preview', { ...payload, site_id: siteId ?? null })
+    .post<{ html: string }>('/admin/verification-promotion/preview', { ...rest, site_id: siteId ?? null })
     .then((r) => r.data)
 }
 
