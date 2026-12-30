@@ -130,6 +130,7 @@ export type OfferCopyKey =
   | 'expired_note'
   | 'expired_link'
   | 'no_link_note'
+  | 'bonus_line'
   | 'claim_heading'
   | 'step_one_title'
   | 'step_one_body'
@@ -205,8 +206,8 @@ export type OfferCopyKey =
  * one deployed before this field existed, is therefore indistinguishable from
  * "nobody has overridden anything", which is exactly right.
  *
- * Tokens (`{casino}`, `{code}`, `{bonus}`, `{min_deposit}`, `{bonus_type}`,
- * `{site}`) are already substituted.
+ * Tokens (`{casino}`, `{code}`, `{bonus}`, `{bonuses}`, `{min_deposit}`,
+ * `{bonus_type}`, `{site}`) are already substituted.
  */
 export type SpecialOfferPageCopy = Partial<Record<OfferCopyKey, string>>
 

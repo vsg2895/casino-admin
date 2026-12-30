@@ -233,9 +233,17 @@ onMounted(async () => {
         <code class="mr-1 rounded bg-white/70 px-1">{casino}</code>
         <code class="mr-1 rounded bg-white/70 px-1">{code}</code>
         <code class="mr-1 rounded bg-white/70 px-1">{bonus}</code>
+        <code class="mr-1 rounded bg-white/70 px-1">{bonuses}</code>
         <code class="mr-1 rounded bg-white/70 px-1">{min_deposit}</code>
         <code class="mr-1 rounded bg-white/70 px-1">{bonus_type}</code>
         <code class="rounded bg-white/70 px-1">{site}</code>
+      </p>
+      <p class="mt-1">
+        Not every design has every part. The sticky-bar button, the line under the button, the
+        &ldquo;Claim it in 3 steps&rdquo; block, the ticked line under the artwork, the Key terms
+        &ldquo;Offer by&rdquo; row and the More-offers section each exist on some of the sites only
+        — a field for a part this site does not draw saves fine and never appears. The table in
+        <code class="rounded bg-white/70 px-1">sites/CLAUDE.md</code> says which design has which.
       </p>
       <p class="mt-1 text-blue-700">
         {{ changedCount }} field<span v-if="changedCount !== 1">s</span> changed for
