@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { bigBrightDayRoutes } from '@/bigbrightday/routes'
 import { useAuthStore } from '@/stores/authStore'
-import { perfumeRoutes } from '@/perfume/routes'
 import { emailProviderRoutes } from '@/config/emailProviders'
 
 declare module 'vue-router' {
@@ -555,8 +555,8 @@ const router = createRouter({
           component: () => import('@/views/cmsPages/Edit.vue'),
           meta: { requiresAuth: true, title: 'Edit Page' },
         },
-        // Big Glow Day perfume store — its own section (src/perfume).
-        ...perfumeRoutes,
+        // Big Bright Day events company — its own section (src/bigbrightday).
+        ...bigBrightDayRoutes,
       ],
     },
     {

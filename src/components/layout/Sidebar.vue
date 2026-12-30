@@ -134,28 +134,19 @@ const navGroups: NavGroup[] = [
     })),
   },
   {
-    // Big Glow Day — the perfume store (src/perfume): its own tables, API and
-    // pages; nothing in it is a casino site.
-    label: 'Big Glow Day',
-    icon: 'pi-sparkles',
-    match: '/perfume',
+    // Big Bright Day — the events company (src/bigbrightday). NOT a casino
+    // site: its own tables, its own API, its own mailer, and a subscriber
+    // list no casino campaign can reach. bigbrightday.com was a casino
+    // affiliate site until 2026-12-30.
+    label: 'Big Bright Day',
+    icon: 'pi-calendar',
+    match: '/bbd',
     children: [
-      { label: 'Orders',         to: '/perfume/orders',         icon: 'pi-shopping-cart' },
-      { label: 'Subscribers',    to: '/perfume/subscribers',    icon: 'pi-users' },
-      // The shop's own opt-outs. The top-level Unsubscribes entry is the
-      // casino network's and lists nothing from here.
-      { label: 'Unsubscribes',   to: '/perfume/unsubscribes',   icon: 'pi-ban' },
-      { label: 'Products',       to: '/perfume/products',       icon: 'pi-box' },
-      { label: 'Brands',         to: '/perfume/brands',         icon: 'pi-bookmark' },
-      { label: 'Sections',       to: '/perfume/categories',     icon: 'pi-tags' },
-      { label: 'Scent notes',    to: '/perfume/scent-notes',    icon: 'pi-star' },
-      { label: 'Scent families', to: '/perfume/scent-families', icon: 'pi-sitemap' },
-      { label: 'Perfumers',      to: '/perfume/perfumers',      icon: 'pi-user' },
-      { label: 'Home page',      to: '/perfume/home',           icon: 'pi-home' },
-      { label: 'Footer links',   to: '/perfume/navigation',     icon: 'pi-bars' },
-      { label: 'Stores',         to: '/perfume/stores',         icon: 'pi-map-marker' },
-      { label: 'Pages',          to: '/perfume/pages',          icon: 'pi-file' },
-      { label: 'Settings',       to: '/perfume/settings',       icon: 'pi-cog' },
+      { label: 'Events',      to: '/bbd/events',      icon: 'pi-calendar-plus' },
+      // The events list, which is NOT the casino Newsletter. The top-level
+      // Newsletter entry lists nothing from here and vice versa.
+      { label: 'Subscribers', to: '/bbd/subscribers', icon: 'pi-users' },
+      { label: 'Enquiries',   to: '/bbd/enquiries',   icon: 'pi-inbox' },
     ],
   },
 ]

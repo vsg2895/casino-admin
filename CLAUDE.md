@@ -22,6 +22,7 @@ Conventions: [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md)
 | **Delivery** | Schedules (email: the site's promotion / subscription / verify template, or custom HTML typed in the form + audience: newsletters / Custom Receivers / warmup + count + cooldown), **Email History** (schedules · verify · after-verification · warmup · SMS · UniOne runs, one tabbed section, each row deletable), Twilio Configs, SMS Templates, Warmup |
 | **Email Providers** | sidebar group: SendGrid Keys + UniOne + Mailgun Credentials + Email Configs (stored SMTP) — the credential screens, one per transport. Rows AND routes are generated from `src/config/emailProviders.ts`; adding a provider is one entry there, and nothing else. Each keeps its own view and its own `api/*.ts`. Old top-level paths (`/sendgrid-keys`, `/unione`, `/mailgun-keys`, `/smtp-credentials`) redirect to `/email-providers/<key>` |
 | **Custom Receivers** | sidebar group: Mailgun Receivers + Sendgrid Receivers + UniOne Receivers + Tags. The first two are one shared screen (`components/receivers/ReceiverListPanel.vue`) fed by `api/receiverLists.ts`; UniOne keeps its own screen (`views/customReceivers/UniOneReceivers.vue`, fed by `api/unione.ts`) because it carries the Send Emails flow. SendGrid Keys' receiver dialog is `components/receivers/ReceiverSettingsDialog.vue` |
+| **Big Bright Day** | `/bbd/*` — the EVENTS company that replaced the bigbrightday.com casino site on 2026-12-30 (`src/bigbrightday`, `backend/app/BigBrightDay`). Events CRUD · Subscribers · Enquiries · the Announce screen. Its subscriber list is `bbd_subscribers`, **not** `newsletters`: no casino stream can reach those addresses, and there is deliberately **no way to add one** — every row carries the sentence its owner ticked, and an address typed in by an operator has none |
 | **Account** | Change Password |
 
 Routes live in `src/router/index.ts`; each area has a folder under `src/views/`.
@@ -97,6 +98,8 @@ src/
 │                  bonusTemplates,
 │                  verificationPromotion, warmupEmails, promotionHistory, unsubscribes,
 │                  emailTemplateTypes, uploads, download
+├── bigbrightday/   the events company's own section: api/ routes.ts views/
+│                  (the arrangement src/perfume used until it was removed)
 ├── stores/        Pinia — auth, sites, casinos, categories, countries, specialOffers, cmsPages,
 │                  newsletter, socialLinks   (only where state is genuinely shared)
 ├── views/         one folder per area (see the table above)
