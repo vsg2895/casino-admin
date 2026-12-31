@@ -33,6 +33,7 @@ import RecordCount from '@/components/RecordCount.vue'
 import { pageWindow, pagerMeta } from '@/utils/pagination'
 import { useSitesStore } from '@/stores/sitesStore'
 import type {
+  VerificationPromotionEmail,
   VerificationPromotionHistoryEntry,
   VerificationPromotionSendStatus,
 } from '@shared/types/verificationPromotionEmail'
@@ -55,6 +56,15 @@ const sitesStore = useSitesStore()
 const items = ref<VerificationPromotionHistoryEntry[]>([])
 const loading = ref(false)
 
+/**
+ * The campaigns, for the filter's labels.
+ *
+ * The ROWS do not need this — each one carries its campaign's name, eager-loaded
+ * server-side — so a failed fetch costs the dropdown and nothing else, and is
+ * swallowed rather than allowed to take the history down with it.
+ */
+const templates = ref<VerificationPromotionEmail[]>([])
+
 // ── Server-side pagination ────────────────────────────────────────────────────
 // The table is `lazy`: it renders exactly the rows the API returned. Paginating
 // client-side would cap the list at whatever one API page contained.
@@ -74,6 +84,17 @@ const failedTotal = ref<number | null>(null)
 // half-typed address or a half-picked date range never fires a query.
 const search = ref('')
 const siteId = ref<number | null>(null)
+/**
+ * One campaign's sends only.
+ *
+ * The section held exactly ONE template until 2026-12-28, so "which campaign"
+ * was not a question anybody could ask and the log needed no such filter. With
+ * several live at once — per country, per free-spin type, at different delays —
+ * the Template column says what each row was, and this says "show me only
+ * those": the two are one feature, because a column alone stops answering the
+ * moment the log runs past its first page.
+ */
+const templateId = ref<number | null>(null)
 const status = ref<VerificationPromotionSendStatus | null>(null)
 const sentFrom = ref('')
 const sentTo = ref('')
@@ -92,6 +113,16 @@ const siteOptions = computed(() => [
   ...sitesStore.sites.map((s) => ({ label: s.name, value: s.id as number | null })),
 ])
 
+/**
+ * Oldest first, matching the campaign list and the selector's own tie-break, so
+ * the dropdown reads in the order the code resolves. `listVerificationPromotions`
+ * already returns them that way; this only prepends the "all" row.
+ */
+const templateOptions = computed(() => [
+  { label: 'All campaigns', value: null as number | null },
+  ...templates.value.map((t) => ({ label: t.name, value: t.id as number | null })),
+])
+
 const statusOptions: { label: string; value: VerificationPromotionSendStatus | null }[] = [
   { label: 'All outcomes', value: null },
   { label: 'Sent', value: 'success' },
@@ -106,6 +137,7 @@ function draftFilters(): HistoryFilters {
   const term = search.value.trim()
   if (term !== '') filters.search = term
   if (siteId.value !== null) filters.site_id = siteId.value
+  if (templateId.value !== null) filters.template_id = templateId.value
   if (status.value !== null) filters.status = status.value
   if (sentFrom.value !== '') filters.sent_from = sentFrom.value
   if (sentTo.value !== '') filters.sent_to = sentTo.value
@@ -194,6 +226,7 @@ async function applyFilters(): Promise<void> {
 async function clearFilters(): Promise<void> {
   search.value = ''
   siteId.value = null
+  templateId.value = null
   status.value = null
   sentFrom.value = ''
   sentTo.value = ''
@@ -206,8 +239,40 @@ function formatDate(iso: string | null | undefined): string {
     : '—'
 }
 
+/**
+ * The row's own delay, in the largest unit it divides into cleanly.
+ *
+ * Read from the ROW, not from the campaign — the campaign's delay is a setting
+ * an operator may change, and this is a record of what actually happened. The
+ * exact-division rule keeps "3 days" from becoming "4320 minutes" without ever
+ * rounding 90 minutes into a misleading "1 hour".
+ */
+function formatDelay(minutes: number): string {
+  if (minutes <= 0) return 'immediately'
+  if (minutes % 1440 === 0) {
+    const days = minutes / 1440
+    return `${days} day${days === 1 ? '' : 's'}`
+  }
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60
+    return `${hours} hour${hours === 1 ? '' : 's'}`
+  }
+  return `${minutes} min`
+}
+
 onMounted(async () => {
-  await Promise.all([reload(), sitesStore.fetchSites()])
+  await Promise.all([
+    reload(),
+    sitesStore.fetchSites(),
+    // Names for the campaign filter only — see `templates` for why this one is
+    // allowed to fail quietly.
+    api
+      .listVerificationPromotions()
+      .then((rows) => {
+        templates.value = rows
+      })
+      .catch(() => undefined),
+  ])
 })
 /**
  * Deleting one history row, wrapped for the template.
@@ -288,6 +353,14 @@ const removeHistoryRow = (id: number) => api.deleteVerificationPromotionHistory(
         option-value="value"
         class="w-52"
         placeholder="All sites"
+      />
+      <Select
+        v-model="templateId"
+        :options="templateOptions"
+        option-label="label"
+        option-value="value"
+        class="w-56"
+        placeholder="All campaigns"
       />
       <Select
         v-model="status"
@@ -388,6 +461,44 @@ const removeHistoryRow = (id: number) => api.deleteVerificationPromotionHistory(
           <template #body="{ data }: { data: VerificationPromotionHistoryEntry }">
             <span v-if="data.site" class="text-gray-700">{{ data.site.name }}</span>
             <span v-else class="text-xs text-gray-400">Site deleted</span>
+          </template>
+        </Column>
+
+        <!--
+          WHICH CAMPAIGN SENT THIS.
+          Between the site and the outcome because that is the reading order of
+          the row: who, under which brand, from which campaign, and how it went.
+          Shaped after the Campaign column on Bonus campaign history, since the
+          two logs now answer the same question about two streams.
+        -->
+        <Column header="Template" :style="{ width: '200px' }">
+          <template #body="{ data }: { data: VerificationPromotionHistoryEntry }">
+            <!-- Linked, because "which campaign" is almost always followed by
+                 "and what did it say". -->
+            <button
+              v-if="data.template"
+              class="text-left text-indigo-700 hover:underline"
+              @click="
+                router.push({
+                  name: 'promotion-after-verification-edit',
+                  params: { id: data.template.id },
+                })
+              "
+            >
+              {{ data.template.name }}
+            </button>
+            <!-- The campaign is gone but the send still happened: the FK nulls
+                 rather than cascades precisely so this row survives it. The id
+                 is still on the row, so say that rather than nothing. -->
+            <span v-else-if="data.template_id !== null" class="text-xs text-gray-400">
+              #{{ data.template_id }} (deleted)
+            </span>
+            <!-- Sent before the section had more than one template, so there is
+                 nothing to name. -->
+            <span v-else class="text-xs text-gray-400">—</span>
+            <p v-if="data.delay_minutes !== null" class="text-xs text-gray-500">
+              {{ formatDelay(data.delay_minutes) }} after verifying
+            </p>
           </template>
         </Column>
 

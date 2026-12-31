@@ -254,6 +254,26 @@ export interface VerificationPromotionHistoryEntry {
   is_test: boolean
   site: { id: number; name: string; domain: string } | null
   site_id: number
+  /**
+   * WHICH CAMPAIGN SENT IT.
+   *
+   * Null only on a row whose campaign has since been deleted — the FK nulls
+   * rather than cascades, because a send that happened must stay readable after
+   * the campaign that made it is gone. The id is given raw beside the name for
+   * exactly that case: the screen can still say "#14, deleted" rather than
+   * inventing a label.
+   */
+  template_id: number | null
+  template: { id: number; name: string } | null
+  /**
+   * The delay THIS send was made at, in minutes.
+   *
+   * Denormalised onto the row when it was written, not read back from the
+   * campaign: an operator may change a campaign's delay, and yesterday's
+   * history must not change meaning tonight. It is also what tells two rows of
+   * one drip sequence apart. Null on rows that predate the column.
+   */
+  delay_minutes: number | null
   sent_at: string
   created_at: string | null
 }

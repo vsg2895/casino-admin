@@ -17,7 +17,7 @@
  * filters held as a DRAFT until Apply, and a dedicated COUNT endpoint so the
  * badges never ride on the paginated query.
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -39,6 +39,18 @@ import type {
   BonusTemplateSend,
   BonusTemplateSendStatus,
 } from '@shared/types/bonusTemplate'
+
+/**
+ * Rendered inside the combined Email History section rather than on its own
+ * route.
+ *
+ * Embedded, the tab already names this log and provides the way back, so the
+ * screen drops its own heading and its "Campaigns" button. Everything else —
+ * the filters, the paging, the counts, `?template=` — is identical, because
+ * this is the SAME component rather than a copy of it. Same arrangement the
+ * post-verification history beside it already uses.
+ */
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 
 const route = useRoute()
 const router = useRouter()
@@ -208,6 +220,32 @@ async function clearFilters(): Promise<void> {
   await applyFilters()
 }
 
+/**
+ * Keep `?template=` saying what the screen is actually showing.
+ *
+ * It arrives from the campaign list and the editor, and it is also what the tab
+ * carries forward: Email History rewrites its query on every tab change
+ * (`{ ...route.query, tab }`), so a `template` left behind after the operator
+ * cleared or changed the campaign filter would silently re-scope the log the
+ * next time they came back to this tab. Mirroring the committed value both ways
+ * makes the URL a description of the view rather than of how it was opened —
+ * which is also what makes it worth sharing.
+ *
+ * `replace`, not `push`: narrowing a filter is not a navigation anybody wants to
+ * step back through one campaign at a time. Removed rather than set to an empty
+ * string, so "all campaigns" leaves no key at all.
+ */
+watch(templateId, (id) => {
+  const current = route.query.template === undefined ? null : Number(route.query.template)
+  if (current === id) return
+
+  const query = { ...route.query }
+  if (id === null) delete query.template
+  else query.template = String(id)
+
+  void router.replace({ query })
+})
+
 onMounted(async () => {
   applied.value = draftFilters()
   await Promise.all([
@@ -266,7 +304,8 @@ function formatDate(iso: string | null | undefined): string {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <!-- Header. Hidden when embedded: the tab is the title. -->
+    <div v-if="!props.embedded" class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="text-lg font-semibold text-gray-900">
           Bonus campaign history<span v-if="scopedTemplate"> — {{ scopedTemplate.name }}</span>
@@ -288,6 +327,21 @@ function formatDate(iso: string | null | undefined): string {
           @click="router.push({ name: 'bonus-templates' })"
         />
       </div>
+    </div>
+    <!-- Embedded in Email History the header above is hidden because the tab is
+         the title — and the counts went with it. They belong to the STREAM, not
+         to the page the operator happens to be on, so they are restated here on
+         their own row, in the same place every other tab puts them.
+
+         The campaign's name goes with them when `?template=` scoped the screen:
+         without the heading, nothing else on the page would say the rows are
+         one campaign's rather than the whole stream's. -->
+    <div v-else class="flex flex-wrap items-center justify-end gap-2">
+      <span v-if="scopedTemplate" class="mr-auto text-sm text-gray-500">
+        Showing <strong class="text-gray-700">{{ scopedTemplate.name }}</strong> only.
+      </span>
+      <RecordCount label="Attempts" :total="recordTotal" :loading="loading" />
+      <RecordCount label="Delivered" :total="sentTotal" :loading="loading" />
     </div>
 
     <!-- Failures, stated rather than left to be noticed. Counted over the

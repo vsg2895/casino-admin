@@ -194,13 +194,26 @@ const router = createRouter({
           meta: { requiresAuth: true, title: 'Bonus Templates' },
         },
         {
-          // The send log. `?template=<id>` scopes it to one campaign, which is
-          // how the list and the editor link into it — one screen rather than a
-          // separate per-campaign page to keep in step.
+          /*
+           * The send log, which now lives in the combined Email History beside
+           * the other streams' logs rather than on a page of its own.
+           *
+           * Kept as a route so the four links already pointing here — from the
+           * campaign list and from the editor — keep working, exactly as the
+           * post-verification, schedule and warmup histories were kept.
+           *
+           * A FUNCTION rather than a literal redirect, because this one carries
+           * something: `?template=<id>` scopes the log to one campaign, and a
+           * literal `redirect: { query: { tab: 'bonus' } }` REPLACES the query
+           * rather than adding to it — the campaign would be dropped on the way
+           * and every one of those links would land on the whole stream.
+           */
           path: 'bonus-templates/history',
           name: 'bonus-template-history',
-          component: () => import('@/views/bonusTemplates/History.vue'),
-          meta: { requiresAuth: true, title: 'Bonus Campaign History' },
+          redirect: (to) => ({
+            name: 'email-history',
+            query: { ...to.query, tab: 'bonus' },
+          }),
         },
         {
           // Create and edit are ONE component: the fields, the live preview and

@@ -8,8 +8,8 @@
  * They answer the same kind of question about different streams, so they belong
  * behind one heading with a tab each.
  *
- * The section keeps the name Email History even with SMS in it: three of the
- * four tabs are email, and it is the heading an operator already looks for.
+ * The section keeps the name Email History even with SMS in it: every tab but
+ * one is email, and it is the heading an operator already looks for.
  *
  * ── Each tab is the EXISTING screen, not a copy ─────────────────────────────
  *
@@ -21,9 +21,9 @@
  * ── `lazy`, and what it costs ───────────────────────────────────────────────
  *
  * Without it PrimeVue renders every panel and merely hides the inactive ones,
- * so opening this section would mount all three histories and fire six requests
- * — three listings and three counts — over tables that grow without anybody
- * editing. With `lazy` only the selected panel exists, so one history loads.
+ * so opening this section would mount EVERY history and fire two requests each
+ * — a listing and a count — over tables that grow without anybody editing. With
+ * `lazy` only the selected panel exists, so one history loads.
  *
  * The cost is honest: leaving a tab DESTROYS it, so returning re-queries and
  * the filters on it reset. That is the right trade for logs an operator opens
@@ -51,12 +51,21 @@ import UniOneSends from '@/views/unione/Sends.vue'
 import VerifyEmailHistory from '@/views/verifyEmailHistory/List.vue'
 import WarmupHistory from '@/views/warmup/History.vue'
 import VerificationPromotionHistory from '@/views/verificationPromotion/History.vue'
+import BonusTemplateHistory from '@/views/bonusTemplates/History.vue'
 
 const route = useRoute()
 const router = useRouter()
 
 /** The tab keys, which are also the `?tab=` values. */
-const TABS = ['schedules', 'verify', 'post-verification', 'warmup', 'sms', 'unione'] as const
+const TABS = [
+  'schedules',
+  'verify',
+  'post-verification',
+  'bonus',
+  'warmup',
+  'sms',
+  'unione',
+] as const
 type TabKey = (typeof TABS)[number]
 
 function tabFromRoute(): TabKey {
@@ -106,6 +115,12 @@ watch(
              subscriber's life: confirm the address, then the promotion. -->
         <Tab value="verify">Verify email</Tab>
         <Tab value="post-verification">After verification</Tab>
+        <!-- Next to After verification because they are the two STANDING
+             streams: both mail a fixed time after somebody verifies, both send
+             with nobody pressing anything, and a complaint about "that email we
+             got days later" could be either. Looking in one place and then the
+             other was the four-screen problem this section was built to end. -->
+        <Tab value="bonus">Bonus campaigns</Tab>
         <Tab value="warmup">Warmup</Tab>
         <Tab value="sms">SMS</Tab>
         <!-- The odd one out, and labelled so: every other tab lists MESSAGES,
@@ -122,6 +137,9 @@ watch(
         </TabPanel>
         <TabPanel value="post-verification">
           <VerificationPromotionHistory embedded />
+        </TabPanel>
+        <TabPanel value="bonus">
+          <BonusTemplateHistory embedded />
         </TabPanel>
         <TabPanel value="warmup">
           <WarmupHistory embedded />

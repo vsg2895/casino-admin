@@ -68,9 +68,10 @@ const navItems: NavItem[] = [
   // here as four separate rows. They are the Email Providers group now, built
   // from config/emailProviders.ts further down.
   { label: 'Warmup', to: '/warmup', icon: 'pi-sun' },
-  // One entry for every email log — promotion, after-verification and warmup
-  // are tabs inside it. Two separate "… History" entries in different parts of
-  // this list were how an operator ended up checking an address three times.
+  // One entry for every email log — promotion, after-verification, bonus
+  // campaigns and warmup are tabs inside it. Two separate "… History" entries
+  // in different parts of this list were how an operator ended up checking an
+  // address three times.
   { label: 'Email History', to: '/email-history', icon: 'pi-history' },
   { label: 'Social Links',   to: '/social-links',   icon: 'pi-share-alt' },
   { label: 'Pages',          to: '/pages',          icon: 'pi-file' },

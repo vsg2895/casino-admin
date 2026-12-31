@@ -221,6 +221,8 @@ export interface VerificationPromotionHistoryFilters {
   /** PREFIX match on the address, like the newsletter and warmup searches. */
   search?: string
   site_id?: number
+  /** One campaign's sends only — the "which template" column, made filterable. */
+  template_id?: number
   status?: VerificationPromotionSendStatus
   /**
    * Inclusive `sent_at` bounds as `YYYY-MM-DD`. Both ends cover the whole day in
