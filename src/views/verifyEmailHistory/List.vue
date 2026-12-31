@@ -16,6 +16,7 @@
  * test is not evidence that a subscriber was asked to verify anything.
  */
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import InputText from 'primevue/inputtext'
@@ -34,6 +35,9 @@ const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: fa
 
 const toast = useToast()
 const sitesStore = useSitesStore()
+// For the Template column's link into the site's Verify Email editor — "which
+// template" is almost always followed by "and what does it say".
+const router = useRouter()
 
 const items = ref<VerifyEmailSend[]>([])
 const loading = ref(false)
@@ -214,6 +218,40 @@ const removeHistoryRow = (id: number) => api.deleteVerifyEmailSend(id)
       <Column header="Site" :style="{ width: '170px' }">
         <template #body="{ data }: { data: VerifyEmailSend }">
           <span class="text-gray-600">{{ data.site?.name ?? '—' }}</span>
+        </template>
+      </Column>
+
+      <!--
+        WHICH TEMPLATE SENT IT, as the two campaign tabs beside this one now
+        say. The answer here is fixed — every send renders the site's verify
+        template and there is exactly one — so the label is a constant and the
+        SUBJECT below it is what tells one site's from another's.
+
+        The subject is the template as it stands NOW, not as it stood when the
+        row was written: this table has no subject column, so an edited
+        template reports its current wording against old rows. Said on screen
+        rather than left to be discovered, the same way the Schedules tab says
+        its tags are resolved live.
+      -->
+      <Column header="Template" :style="{ width: '220px' }">
+        <template #body="{ data }: { data: VerifyEmailSend }">
+          <span class="text-gray-700">{{ data.template_label }}</span>
+          <button
+            v-if="data.template_subject && data.site"
+            class="block max-w-full truncate text-left text-xs text-indigo-700 hover:underline"
+            :title="`Current subject: ${data.template_subject}`"
+            @click="
+              router.push({ name: 'sites-verify-email', params: { siteId: data.site.id } })
+            "
+          >
+            {{ data.template_subject }}
+          </button>
+          <!-- A site whose template has never been opened has no row yet —
+               `verifyEmailOrDefault()` materialises it on first access — so the
+               send used the built-in defaults. -->
+          <span v-else-if="data.site" class="block text-xs text-gray-400">
+            default wording
+          </span>
         </template>
       </Column>
 

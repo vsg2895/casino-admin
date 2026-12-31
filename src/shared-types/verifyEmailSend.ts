@@ -17,6 +17,26 @@ export interface VerifyEmailSend {
   is_test: boolean
   site: { id: number; name: string; domain: string } | null
   site_id: number
+  /**
+   * WHICH TEMPLATE SENT IT — always "Verify email".
+   *
+   * A constant, because this stream has no choice to record: every send renders
+   * the site's verify template, of which there is exactly one. It is published
+   * rather than typed into the screen because a Schedule Setting can send this
+   * same template, and the two logs must not name it two different ways — both
+   * read `EmailSchedule::TEMPLATE_LABELS`.
+   */
+  template_label: string
+  /**
+   * That template's subject, which is the only thing that tells one site's
+   * verify email from another's — the template carries no name.
+   *
+   * READ LIVE, NOT FROZEN AT SEND TIME. The row has no subject column, so a
+   * template edited since reports its CURRENT subject against old rows; the
+   * screen labels it as current for that reason. Null for a site whose template
+   * has never been materialised, and for a send whose site is gone.
+   */
+  template_subject: string | null
   sent_at: string
   created_at: string | null
 }
