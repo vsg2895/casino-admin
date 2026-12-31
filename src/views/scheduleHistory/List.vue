@@ -359,7 +359,14 @@ onMounted(async () => {
         <Column header="Site / template" :style="{ width: '170px' }">
           <template #body="{ data }: { data: ScheduleSendHistory }">
             <span class="text-gray-700">{{ data.site_name ?? `#${data.site_id}` }}</span>
-            <span class="block text-xs capitalize text-gray-400">{{ data.template }}</span>
+            <!-- The template's NAME, not its key. This printed a capitalised
+                 `data.template`, which read "Subscribe" for the Subscription
+                 email and "Custom" for a Custom HTML send — the key is an
+                 identifier the daily unique index is built on, and it was never
+                 wording anybody chose. `template_label` comes from the same
+                 catalogue the schedule form and the send path read, so one
+                 template is one phrase wherever it is named. -->
+            <span class="block text-xs text-gray-400">{{ data.template_label }}</span>
           </template>
         </Column>
         <Column header="List" :style="{ width: '150px' }">

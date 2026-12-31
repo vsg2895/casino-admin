@@ -25,8 +25,23 @@ export interface ScheduleSendHistory {
    */
   tags: ReceiverTagRef[]
   email: string
-  /** The template sent — the site's promotion email. */
+  /**
+   * WHICH template was sent, as the key the send path and the daily unique
+   * index are keyed on: `promotion` | `subscribe` | `verify` | `custom`.
+   *
+   * Do not render this. It is the identifier, not the name — capitalising it
+   * shows "Subscribe" for the Subscription email and "Custom" for a Custom HTML
+   * send. Use `template_label`.
+   */
   template: string
+  /**
+   * The same template IN WORDS — "Promotion email", "Subscription email",
+   * "Verify email", "Custom HTML" — resolved server-side from the one catalogue
+   * the schedule form and the send path also read, exactly as `audience_label`
+   * is. A row carrying a template this build does not know falls back to its
+   * own key rather than to a default label.
+   */
+  template_label: string
   provider: ScheduleProvider
   /** The email config used, as named when it sent, e.g. "SendGrid · Main key". */
   credential_label: string
